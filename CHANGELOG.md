@@ -2,6 +2,12 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.23.2
+
+- **The Install buttons of the Models tab did nothing.** They run `python -m dmriplat.synb0.models install …`, and that module had no entry point, so each button returned at once with no message and nothing installed. Fixed; the result (installed, or why not) now stays on screen.
+- **Rust kernels:** the app also finds the Rust compiler where rustup or Homebrew put it (an app started from the Dock does not get Terminal's PATH), and when it is missing says exactly what to run once.
+- **Viewer, Bundles, Connectome, QA tabs show a subject's new results without clicking it again.** The app kept the results it had read when the subject was selected; a subject processed afterwards still showed "Select a processed subject", and the viewer kept the previous subject's image list. Results are now read again whenever one of the subject's jobs has finished, and the viewer never lists another subject's images.
+
 ## 0.23.1
 
 - **Viewer:** models that could not be computed for a subject (DKI and NODDI on single-shell data) are listed greyed out under "Microstructure models", pointing to the note that says why, instead of simply being absent.

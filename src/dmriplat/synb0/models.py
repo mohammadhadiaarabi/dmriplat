@@ -117,11 +117,15 @@ def install_kernels(log=print) -> Path:
     import shutil
     import subprocess
     import tempfile
-    cargo = shutil.which("cargo") or (str(Path.home() / ".cargo/bin/cargo") if (Path.home() / ".cargo/bin/cargo").exists() else None)
+    # an app started from the Dock does not get the Terminal's PATH: look where rustup and Homebrew put cargo
+    cands = [shutil.which("cargo"), str(Path.home() / ".cargo/bin/cargo"), "/opt/homebrew/bin/cargo", "/usr/local/bin/cargo"]
+    cargo = next((c for c in cands if c and Path(c).exists()), None)
     if cargo is None:
-        raise RuntimeError("the Rust compiler is not installed. Install it once with\n"
-                           "  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh\n"
-                           "(or 'brew install rust'), open a new Terminal, then run: dmri-models install kernels")
+        raise RuntimeError("the Rust compiler is not installed (dmriplat keeps working with its NumPy code; the "
+                           "kernels only make tracking faster). To add them, in Terminal run once:\n"
+                           "  xcode-select --install          # Apple's command-line tools, if not already installed\n"
+                           "  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y\n"
+                           "then press 'Compile and install' again (or run: dmri-models install kernels).")
     src = Path(__file__).resolve().parent.parent / "_kernels_src"
     env = dict(os.environ, PATH=str(Path(cargo).parent) + os.pathsep + os.environ.get("PATH", ""))
     with tempfile.TemporaryDirectory() as td:
@@ -225,8 +229,19 @@ def main(argv=None) -> int:
                              Path(a.template) if a.template else None)
         else:
             out = install(Path(a.source) if a.source else None, d)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:  # e.g. a failed compilation or pip install: show why, not a traceback
+        import subprocess
+        if isinstance(exc, subprocess.CalledProcessError):
+            print(f"error: the command {' '.join(map(str, exc.cmd[:4]))}… failed (exit {exc.returncode}); "
+                  "see the messages above", file=sys.stderr)
+            return 3
+        raise
     print(f"{a.name} models installed in {out}")
     return 0
+
+
+if __name__ == "__main__":   # the GUI's Models tab runs: python -m dmriplat.synb0.models install <name>
+    sys.exit(main())

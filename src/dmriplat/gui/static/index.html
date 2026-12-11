@@ -185,9 +185,17 @@ let WS = {subjects: {}, jobs: {}}, SEL = null, RES = null, nv = null, PARC = nul
 
 // ------------------------------------------------------------------ tabs
 $$('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
-function showTab(t) {
+// results change when a job of the selected subject finishes: fetch them again before showing a results tab
+const resStamp = () => Object.values(WS.jobs || {}).filter(j => j.subject === SEL).map(j => j.id + ':' + j.status).join(',');
+async function showTab(t) {
   $$('#tabs button').forEach(x => x.classList.toggle('act', x.dataset.t === t));
   $$('.tab').forEach(x => x.classList.toggle('act', x.id === 'tab-' + t));
+  if (SEL && ['overview', 'viewer', 'bundles', 'connectome', 'qa'].includes(t)) {
+    try { await refreshSubjects(); } catch (e) {}
+    if (!RES || RES._sel !== SEL || RES._stamp !== resStamp()) {
+      try { RES = await api(`/api/subjects/${encodeURIComponent(SEL)}/results`); RES._sel = SEL; RES._stamp = resStamp(); } catch (e) { RES = null; }
+    }
+  }
   ({overview: renderOverview, run: renderRun, jobs: renderJobs, viewer: initViewer, bundles: renderBundles,
     connectome: renderConnectome, qa: renderQA, group: renderGroup, models: renderModels})[t]?.();
 }
@@ -222,7 +230,7 @@ async function refreshSubjects() {
 }
 async function selectSubject(id) {
   SEL = id; RES = null; await refreshSubjects();
-  try { RES = await api(`/api/subjects/${encodeURIComponent(id)}/results`); } catch (e) { RES = null; }
+  try { RES = await api(`/api/subjects/${encodeURIComponent(id)}/results`); RES._sel = id; RES._stamp = resStamp(); } catch (e) { RES = null; }
   const t = $('#tabs button.act').dataset.t; showTab(t);
 }
 function needSubject(el) { if (!SEL) { el.innerHTML = '<p class="muted">Select or add a subject on the left.</p>'; return true; } return false; }
@@ -491,11 +499,13 @@ async function initViewer() {
     $('#vClip').onclick = () => { const on = $('#vClip').classList.toggle('on'); nv.setClipPlane(on ? [0, 270, 0] : [2, 0, 90]); };
     $('#vTract').onchange = loadTract; $('#vTn').onchange = loadTract; $('#vConn').onchange = loadConn; $('#vDens').onchange = loadConn;
   }
-  if (!SEL || !RES || !RES.exists) { $('#vstatus').textContent = 'Select a processed subject.'; return; }
+  if (!SEL || !RES || !RES.exists) {   // never leave another subject's images listed
+    $('#vBase').innerHTML = ''; $('#vBase').dataset.subject = ''; $('#vNote').innerHTML = ''; $('#vInfo').innerHTML = '';
+    $('#vstatus').textContent = SEL ? `${SEL} has no results yet: process it on the Run tab.` : 'Select a processed subject.'; return; }
   const v = RES.volumes || {};
-  const keyOf = $('#vBase').dataset.subject;
-  if (keyOf === SEL) return;
-  $('#vBase').dataset.subject = SEL;
+  const key = SEL + '|' + (RES._stamp || '') + '|' + Object.keys(v).length;
+  if ($('#vBase').dataset.subject === key) return;
+  $('#vBase').dataset.subject = key;
   const microL = new Set(RES.micro_labels || []), tensorL = new Set(['FA', 'MD', 'colour FA', 'AD', 'RD']);
   const groups = [['Tensor (DTI)', k => tensorL.has(k)], ['Microstructure models', k => microL.has(k) && !tensorL.has(k)],
                   ['GQI', k => k.startsWith('GQI')], ['Other', k => true]];
@@ -776,9 +786,13 @@ async function renderModels() {
   <div class="card"><h3>System</h3><p>${s.cpus} CPU cores · workspace <code>${esc(s.workspace)}</code></p></div>`;
 }
 async function installModel(name, srcId) {
-  const l = $('#instLog'); l.style.display = ''; l.textContent = 'installing ' + name + '…';
-  const r = await post('/api/models/install', {name, source: srcId ? $('#' + srcId).value : undefined});
-  l.textContent = r.output; renderModels();
+  const l = $('#instLog'); l.style.display = ''; l.textContent = 'installing ' + name + '… (this can take a few minutes; keep this page open)';
+  let r;
+  try { r = await post('/api/models/install', {name, source: srcId ? $('#' + srcId).value : undefined}); }
+  catch (e) { r = {returncode: 1, output: e.message}; }
+  await renderModels();   // redraws the table, so show the result again afterwards
+  const l2 = $('#instLog'); l2.style.display = '';
+  l2.textContent = (r.returncode === 0 ? `✓ ${name} installed.\n\n` : `✗ ${name} was not installed:\n\n`) + (r.output || '');
 }
 
 // ------------------------------------------------------------------ add subject & file browser

@@ -648,6 +648,7 @@ def models_status() -> dict:
         st["synb0"] = False
     st["niivue_local"] = (root / "gui" / "niivue.umd.js").exists()
     import importlib.util
+    importlib.invalidate_caches()   # a package installed from the Models tab after the server started
     st["kernels"] = importlib.util.find_spec("dmriplat_kernels") is not None   # used by new jobs
     st["greedy"] = importlib.util.find_spec("picsl_greedy") is not None
     from ..t1_parcellation import available as _bc
