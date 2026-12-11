@@ -458,7 +458,9 @@ async function renderJobs() {
   if (jobs.some(j => ['queued', 'running'].includes(j.status)) && $('#tab-jobs').classList.contains('act')) logTimer = setTimeout(() => { renderJobs(); refreshSubjects(); }, 3000);
 }
 async function showLog(id, keep) {
-  if (!keep || id !== logJob) { logJob = id; logOff = 0; $('#log').textContent = ''; }
+  const pre0 = $('#log'); if (!pre0) return;
+  // the jobs table is redrawn every few seconds, which recreates the log box: start it again then
+  if (!keep || id !== logJob || pre0.dataset.job !== id) { logJob = id; logOff = 0; pre0.textContent = ''; pre0.dataset.job = id; }
   const r = await api(`/api/jobs/${id}/log?offset=${logOff}`);
   const pre = $('#log'); if (!pre) return;
   pre.textContent += r.text; logOff = r.offset; pre.scrollTop = pre.scrollHeight; $('#logName').textContent = id;
@@ -499,7 +501,8 @@ async function initViewer() {
                   ['GQI', k => k.startsWith('GQI')], ['Other', k => true]];
   const used = new Set();
   $('#vBase').innerHTML = groups.map(([g, f]) => { const ks = Object.keys(v).filter(k => !used.has(k) && f(k)); ks.forEach(k => used.add(k));
-    return ks.length ? `<optgroup label="${esc(g)}">${ks.map(k => `<option value="${esc(v[k])}">${esc(k)}</option>`).join('')}</optgroup>` : ''; }).join('');
+    const off = g.startsWith('Micro') ? Object.keys(RES.micro_skipped || {}).map(m => `<option disabled>${esc(m.toUpperCase())}: not computed (see the note below)</option>`).join('') : '';
+    return ks.length || off ? `<optgroup label="${esc(g)}">${ks.map(k => `<option value="${esc(v[k])}">${esc(k)}</option>`).join('')}${off}</optgroup>` : ''; }).join('');
   const sk = RES.micro_skipped || {};
   $('#vNote').innerHTML = Object.keys(sk).length ? `<b>Not computed for this subject</b> (shells: ${esc((RES.micro_shells || []).join(', ') || '?')} s/mm²):<br>` +
     Object.entries(sk).map(([m, why]) => `${esc(m.toUpperCase())}: ${esc(why)}`).join('<br>') : '';

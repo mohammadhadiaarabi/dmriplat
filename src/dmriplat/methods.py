@@ -78,7 +78,7 @@ def _shells_text(shells) -> tuple[str, list]:
     b0 = sum(s["count"] for s in shells if s.get("b", 0) <= 0)
     parts = [f"b = {_n(s['b'], 0)} s/mm² ({s['count']} directions)" for s in dw]
     txt = (", ".join(parts[:-1]) + " and " + parts[-1]) if len(parts) > 1 else (parts[0] if parts else "")
-    return f"{txt}, with {b0} b = 0 volumes", [s["b"] for s in dw]
+    return f"{txt}, with {b0} b = 0 volume{'s' if b0 != 1 else ''}", [s["b"] for s in dw]
 
 
 # --------------------------------------------------------------------------- the text
@@ -175,7 +175,9 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
         if mo:
             s += (f"Maximum translation was {_n(mo.get('max_translation_mm'), 2)} mm and maximum rotation "
                   f"{_n(mo.get('max_rotation_deg'), 2)}°. ")
-        if dr:
+        if dr and str(dr.get("model", "")).lower() in ("", "none"):
+            s += f"Signal drift was not corrected ({dr.get('reason', 'it could not be estimated')})."
+        elif dr:
             s += (f"Signal drift across the session was modelled with a {dr.get('model', 'quadratic')} fit to the "
                   f"interleaved b = 0 volumes and removed [@vos_drift].")
         pre.append(s.strip())
@@ -236,15 +238,21 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
     if fj:
         tissues = fj.get("tissues", [])
         nt = len(tissues)
+        nshell = len([b for b in fj.get("shells", []) if float(b) > 0])
         sel = fj.get("response_estimation", {}).get("selected_voxels", {})
-        ori.append(f"Fibre orientation distributions were estimated by {'multi-shell multi-tissue ' if nt > 1 else ''}"
-                   f"constrained spherical deconvolution [@csd{',msmt_csd' if nt > 1 else ''}] with maximal harmonic "
-                   f"order l = {fj.get('lmax', 8)} for white matter"
-                   + (f" and isotropic {' and '.join(t.upper() for t in tissues if t != 'wm')} compartments" if nt > 1
-                      else "") + ". Tissue response functions were estimated from the data by unsupervised selection "
-                   "of single-fibre white-matter, grey-matter and CSF voxels [@response_dhollander] with iterative "
-                   f"refinement of the single-fibre set [@response_tournier]"
-                   + (f" ({sel.get('wm', '?')}, {sel.get('gm', '?')} and {sel.get('csf', '?')} voxels)" if sel else "")
+        names = {"wm": "white-matter", "gm": "grey-matter", "csf": "CSF"}
+        kind = ("multi-shell multi-tissue" if nshell > 1 else f"single-shell {({2: 'two', 3: 'three'}).get(nt, nt)}-tissue") if nt > 1 else "single-tissue"
+        ori.append(f"Fibre orientation distributions were estimated by {kind} constrained spherical deconvolution "
+                   f"[@csd{',msmt_csd' if nt > 1 else ''}] with maximal harmonic order l = {fj.get('lmax', 8)} for "
+                   "white matter"
+                   + (f" and an isotropic {' and '.join(t.upper() for t in tissues if t != 'wm')} compartment" if nt > 1
+                      else "")
+                   + (" (with one shell, grey matter cannot be separated from white matter and CSF)"
+                      if nshell == 1 and "gm" not in tissues else "")
+                   + ". Tissue response functions were estimated from the data by unsupervised selection of "
+                   f"single-fibre {_join([names.get(t, t) for t in tissues])} voxels [@response_dhollander] with "
+                   "iterative refinement of the single-fibre set [@response_tournier]"
+                   + (" (" + _join([f"{_int(sel.get(t))} {names.get(t, t)}" for t in tissues]) + " voxels)" if sel else "")
                    + ".")
     if "gqi" in st:
         ori.append("Generalized q-sampling imaging [@gqi] gave model-free orientation distribution functions and "
@@ -257,7 +265,7 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
         for name, t in st["tracking"].items():
             n = (t.get("stats") or {}).get("streamlines") or (t.get("stats") or {}).get("n_streamlines")
             trk.append(f"Whole-brain deterministic tractography followed the {name.upper()} peaks "
-                       f"[@qa_tracking]{f' ({n} streamlines)' if n else ''}.")
+                       f"[@qa_tracking]{f' ({_int(n)} streamlines)' if n else ''}.")
     if st.get("tractseg"):
         tsj = _load(next(iter(st["tractseg"].values())).get("report"), out_dir)
         reg = tsj.get("registration", {})

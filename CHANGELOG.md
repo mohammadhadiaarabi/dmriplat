@@ -2,6 +2,12 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.23.1
+
+- **Viewer:** models that could not be computed for a subject (DKI and NODDI on single-shell data) are listed greyed out under "Microstructure models", pointing to the note that says why, instead of simply being absent.
+- **Methods text:** single-shell runs are described as single-shell two-tissue CSD (white matter + CSF) with the right response functions; a run whose signal drift could not be estimated (one b = 0 volume) says so instead of "a none fit"; "1 b = 0 volume"; thousands separators in streamline counts.
+- **Jobs tab:** the log box no longer shows "Select a job." in front of the log, and no longer shows only the end of the log after the table refreshes.
+
 ## 0.23.0
 
 For teaching and for writing papers:
