@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use dmriplat, please cite it as below, together with the methods listed in your QA report."
+title: "dmriplat: a diffusion MRI platform from raw scans to tracts and connectomes"
+type: software
+authors:
+  - name: "The dmriplat authors"
+version: 0.22.0
+date-released: 2026-12-11
+license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
+keywords:
+  - diffusion MRI
+  - tractography
+  - connectome
+  - OpenNeuro

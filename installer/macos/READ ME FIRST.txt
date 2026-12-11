@@ -1,0 +1,38 @@
+dmriplat 0.19.0 for macOS — diffusion MRI platform with a graphical interface
+For academic, non-commercial research use.
+
+INSTALL (about 10 minutes, needs internet; no administrator password)
+ 1. Right-click (or Ctrl-click) "Install dmriplat.command" → Open → Open.
+    (macOS asks this once because the installer is not from the App Store. If it still refuses:
+    System Settings → Privacy & Security → "Open Anyway". Or in Terminal: bash "Install dmriplat.command")
+ 2. A Terminal window shows 6 steps. At the end the GUI opens in your browser.
+
+You need Python 3.10–3.13 (Anaconda/Miniconda, python.org or Homebrew — the installer finds it).
+If none is found it opens python.org; install it and run the installer again.
+If you already have the TractSeg weights (best_weights_ep220.npz), put them next to the installer or
+in Downloads and they are used instead of being downloaded again.
+
+USE
+ • Open "dmriplat" from your Applications folder (~/Applications). The GUI opens in your browser at
+   http://127.0.0.1:8765 — it runs only on your Mac. Stop it with the Quit button (top right).
+ • Add subject → folder → Auto-detect → Run pipeline → Jobs → Viewer, Bundles, Connectome, QA report, Group.
+ • Command line (new Terminal window): dmri-preproc, dmri-micro, dmri-connectome, dmri-gui, … (-h for help)
+ • Many subjects: dmri-batch <data folder> -o <output folder> --dry-run   (then without --dry-run;
+   runs several subjects at once on all cores and the GPU, skips finished ones, -h for options)
+
+WHERE THINGS GO
+ ~/.dmriplat/venv               private Python environment (does not touch your other Python/conda)
+ ~/.dmriplat/models             atlases, templates, TractSeg network, viewer
+ ~/Applications/dmriplat.app    the app
+ ~/dmriplat_workspace           your work (never deleted by updates or the uninstaller)
+ Installer log: ~/.dmriplat/install.log
+
+UPDATE: run a newer installer.   UNINSTALL: double-click "Uninstall dmriplat.command".
+GPU: on Apple Silicon the heavy steps (de-ringing, eddy, NODDI, tracking, TractSeg) run on the Mac GPU
+ (Metal); turn it off with the "Use the GPU" switch in the GUI, or install with --no-gpu.
+OPTIONAL: 3D figure tools — in Terminal: bash "Install dmriplat.command" --with-3d
+AutoTrack needs DSI Studio's human.tt.gz (GUI → Models). Synb0: GUI → Models.
+
+Third-party material downloaded during install, each with its own licence (see
+~/.dmriplat/models/*/NOTICE.txt): TractSeg weights and MNI FA template (Apache-2.0), Schaefer
+(MIT), Melbourne Subcortex, SUIT (CC BY-NC 3.0), ICBM152 template, NiiVue viewer (BSD-2).

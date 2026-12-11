@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+*.whl
+installer/macos/dist/
+.DS_Store
+.venv/
+venv/
+# compiled Rust kernels
+src/dmriplat/_kernels_src/target/
+*.so
+*.dylib
+# data and results never belong in the repository
+*.nii
+*.nii.gz
+*.tck
+*.trk
+dmriplat_workspace/

@@ -1,0 +1,109 @@
+# dmriplat
+
+**Diffusion MRI from raw scan to tracts and connectomes, on a normal laptop, with a graphical interface.**
+
+dmriplat downloads a dataset from [OpenNeuro](https://openneuro.org) (or takes your own
+NIfTI files), tells you what the acquisition supports, preprocesses it, fits the models,
+tracks bundles, builds connectomes, and writes an interactive QA report you open in any
+browser. No FSL, FreeSurfer, MRtrix or MATLAB installation is needed: everything is
+implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUDA).
+
+> **Status: beta (0.x).** Tested on OpenNeuro ds001226, AOMIC-PIOP2 and synthetic data, on
+> macOS (Apple silicon) and Linux. Windows is not tested yet. Please check the QA report of
+> every subject, and [report problems](../../issues).
+
+![Advice for this data in the Run tab](docs/images/gui_advice.png)
+
+## What it does
+
+| Step | Methods |
+|---|---|
+| **Advice for this data** | Single-shell, multi-shell or DSI-like? Which models it supports, what to switch on, what to change in the next scan |
+| **Preprocessing** | Gradient-orientation check, MP-PCA denoising, Gibbs removal, susceptibility distortion correction (reverse phase-encoding, field map, or T1 + Synb0), eddy-current and motion correction with slice-dropout replacement, bias correction, signal drift |
+| **Models** | DTI, DKI, free-water DTI, NODDI, multi-shell multi-tissue CSD, GQI |
+| **Tracts** | Deterministic and probabilistic tracking, TractSeg 72 bundles, AutoTrack-style bundles, Markov-chain tractography, tract profiles |
+| **Anatomy & connectomes** | T1 tissue segmentation and the subject's own parcellation (BrainChop), Schaefer / Tian / SUIT and more atlases, ACT + SIFT2 connectomes, graph measures |
+| **Cerebellum** | Lobules, functional atlases, 19 cerebellar tracts, cerebello-cerebral connectomes |
+| **QA** | One self-contained interactive HTML report per subject: every check, a linked 3-plane viewer, motion, profiles and connectome charts |
+
+## Install
+
+### macOS (easiest)
+
+1. Download `dmriplat-<version>-macOS.zip` from the [latest release](../../releases/latest) and unzip it.
+2. Right-click **Install dmriplat.command** → **Open**. It takes about 10 minutes and needs no
+   administrator password. You need Python 3.10–3.13 (python.org, Anaconda/Miniconda or Homebrew).
+3. Open **dmriplat** from `~/Applications`. The app runs in your browser, only on your computer.
+
+### Linux, Windows (experimental) or any Python ≥ 3.10
+
+```bash
+python -m pip install "dmriplat[tractseg,fastreg] @ git+https://github.com/OWNER/dmriplat"
+# or, from a clone of this repository:  python -m pip install -e ".[tractseg,fastreg]"
+dmri-models install all                            # atlases, templates, viewer, TractSeg network (once)
+dmri-gui --open                                    # the app, in your browser
+```
+
+## Analyse an OpenNeuro dataset
+
+In the app: **+ Add → Or download open data**, type the dataset number (for example
+`ds001226`), choose subjects, then **Run pipeline** → **Apply recommended options** → **Queue**.
+When the job finishes, open the **QA report** tab.
+
+On the command line:
+
+```bash
+dmri-fetch openneuro ds001226 --list                                     # subjects
+dmri-fetch openneuro ds001226 -o data --subjects CON01 --datatypes anat,dwi
+dmri-advise data/sub-CON01/ses-preop/dwi/sub-CON01_ses-preop_acq-AP_dwi.nii.gz \
+            --reverse data/sub-CON01/ses-preop/dwi/sub-CON01_ses-preop_acq-PA_dwi.nii.gz \
+            --t1 data/sub-CON01/ses-preop/anat/sub-CON01_ses-preop_T1w.nii.gz
+dmri-preproc data/.../sub-CON01_ses-preop_acq-AP_dwi.nii.gz \
+             --reverse data/.../sub-CON01_ses-preop_acq-PA_dwi.nii.gz \
+             --t1 data/.../sub-CON01_ses-preop_T1w.nii.gz \
+             --recon csd --tractseg --tractometry --connectome -o out/sub-CON01
+open out/sub-CON01/QA_report.html
+```
+
+Many subjects: `dmri-batch <BIDS folder> -o <output folder>` runs them in parallel and skips
+finished ones. Your own data needs no BIDS layout: any `.nii.gz` with its `.bval`/`.bvec`
+(and the dcm2niix `.json`, if you have it) works.
+
+## Computer requirements
+
+* **Recommended:** 16 GB RAM, 4 or more cores, about 20 GB free disk per few subjects; Apple
+  silicon (M1 or newer) or an NVIDIA GPU speeds up the heavy steps.
+* **8 GB laptops:** preprocessing and models are expected to work; the peak memory of the
+  whole-brain connectome and cerebellum steps has not been measured on 8 GB yet (see the issues).
+* **Time:** about 1.5 hours for one multi-shell subject with everything switched on
+  (ds001226: 102 volumes at 2.5 mm, on a multi-core Linux machine), much less for
+  preprocessing and models alone.
+
+## The QA report
+
+![Linked three-plane viewer in the QA report](docs/images/report_viewer.png)
+
+`QA_report.html` is one file that works offline: acquisition summary and advice, every check
+(filter to those that need attention), a linked three-plane viewer with region names under
+the cursor, interactive motion, tract-profile and connectome charts, sortable tables, and
+every figure. `--pdf-report` also writes the PDF.
+
+## Documentation
+
+* [Manual](docs/MANUAL.md): every step, its options, how each method was validated, and known limits.
+* [Changelog](CHANGELOG.md)
+* `<command> -h` for any `dmri-*` command.
+
+## Cite
+
+Please cite dmriplat (see [CITATION.cff](CITATION.cff); a DOI will be added with the first
+archived release) and the methods used in your run: the QA report and each output's
+provenance JSON list the references for the steps that ran.
+
+## Licence
+
+dmriplat is free for research, teaching and other **non-commercial** use under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md). For commercial use, contact the authors.
+Networks, templates and atlases are downloaded by you at install time and keep their own
+licences: see [THIRD_PARTY.md](THIRD_PARTY.md). No code from FSL, FreeSurfer, DSI Studio or
+MRtrix3 is included.

@@ -1,0 +1,61 @@
+# Third-party material
+
+dmriplat's own code is under the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+It contains **no code copied from GPL software**. External programs, networks and atlases
+are either called as separate programs or downloaded by the user at install time
+(`dmri-models`). They are **not redistributed in this repository** and keep their own
+licences. `dmri-models` writes each one's notice next to the downloaded files
+(`~/.dmriplat/models/*/NOTICE.txt`).
+
+## Python packages (installed from PyPI)
+
+| Package | Used for | Licence |
+|---|---|---|
+| numpy, scipy | arrays, linear algebra, optimisation | BSD-3-Clause |
+| nibabel | NIfTI / tractogram input-output | MIT |
+| matplotlib | figures | PSF-based (matplotlib licence) |
+| threadpoolctl, psutil | thread and memory control | BSD-3-Clause |
+| onnx, onnxruntime (optional) | running the TractSeg / Synb0 networks | Apache-2.0 / MIT |
+| picsl_greedy (optional) | fast linear registration (Greedy) | Apache-2.0 (Greedy, ITK, VTK: BSD-style) |
+| brainchop (optional) | T1 parcellation network runner | MIT |
+| torch (optional) | GPU acceleration | BSD-3-Clause |
+
+## Networks and templates (downloaded by `dmri-models`)
+
+| Material | Source | Licence |
+|---|---|---|
+| TractSeg weights and MNI FA template | MIC-DKFZ/TractSeg, Zenodo 3518348 | Apache-2.0 |
+| Synb0-DisCo network weights | MASILab/Synb0-DISCO | MIT |
+| BrainChop MindSnap-104 model | neuroneural/brainchop | MIT |
+| NiiVue viewer | niivue/niivue | BSD-2-Clause |
+| ICBM 2009 / MNI152 templates | McConnell Brain Imaging Centre | MNI/McGill permissive licence |
+| Common Hierarchical Atlas tissues | frankyeh/data-atlas | CC BY-SA 4.0 |
+
+## Atlases (downloaded on request)
+
+| Atlas | Licence / terms |
+|---|---|
+| Schaefer 2018 (ThomasYeoLab/CBIG) | MIT |
+| Melbourne Subcortex (Tian 2020) | as published at github.com/yetianmed/subcortex |
+| SUIT cerebellar lobules (Diedrichsen 2009) | CC BY-NC 3.0 |
+| DiedrichsenLab cerebellar atlases (lobules, MDTB, Buckner, Nettekoven) | CC BY 4.0 |
+| Cerebellar tract atlas (Carrasco Guerrero et al. 2026, natividalb/cerebellar-tract-atlas) | no licence stated in the repository; downloaded on first use, not redistributed |
+| Brainnetome | non-commercial, share-alike, attribution |
+| HCP-MMP (Glasser 2016) | WU-Minn HCP open-access data use terms |
+| HCPex | GPL-3.0 (data file, downloaded separately; not linked into dmriplat) |
+| Julich-Brain 3.1, Brodmann (Pijnenburg 2021) | CC BY-NC-SA 4.0 |
+| CerebrA | MNI/McGill permissive licence |
+| THOMAS | CC0 |
+| DKT protocol, ATAG | as published by their authors |
+
+Methods written from published descriptions (no code used): MRtrix3 and DSI Studio
+algorithms (GQI, AutoTrack-style bundle tracking), Synb0-DisCo preprocessing, PreQual QA
+design, MPAT Markov tractography (BSD-2-Clause, design followed). Please cite the original
+papers; each output's provenance JSON and the QA report list the references for the steps
+that were run.
+
+## Data
+
+dmriplat downloads open data from [OpenNeuro](https://openneuro.org) (`dmri-fetch openneuro`)
+and the Fiber Data Hub. Each dataset has its own licence (most OpenNeuro datasets are CC0):
+check the dataset page before you publish results.

@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{
+  --bg:#f6f7f9;--panel:#ffffff;--panel2:#f0f2f5;--ink:#16191d;--ink2:#4b5361;--ink3:#7a8494;--line:#e1e5ea;
+  --accent:#2f6fde;--accent-soft:#e6eefc;
+  --good:#1f8a4c;--good-soft:#e3f4ea;--info:#2f6fde;--info-soft:#e6eefc;--warn:#b26a00;--warn-soft:#fdf0dc;
+  --bad:#c0392b;--bad-soft:#fbe6e3;--mute:#6b7380;--mute-soft:#eceef1;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1216;--panel:#161a20;--panel2:#1c2129;--ink:#e7eaee;--ink2:#b3bac5;--ink3:#7f8896;--line:#2a313b;
+  --accent:#6b9cff;--accent-soft:#1c2a45;--good:#4cc283;--good-soft:#173326;--info:#6b9cff;--info-soft:#1c2a45;
+  --warn:#f0a840;--warn-soft:#3a2a12;--bad:#ff7a6b;--bad-soft:#3d1f1b;--mute:#98a1ae;--mute-soft:#232932;
+  --shadow:none}}
+:root[data-theme="dark"]{
+  --bg:#0f1216;--panel:#161a20;--panel2:#1c2129;--ink:#e7eaee;--ink2:#b3bac5;--ink3:#7f8896;--line:#2a313b;
+  --accent:#6b9cff;--accent-soft:#1c2a45;--good:#4cc283;--good-soft:#173326;--info:#6b9cff;--info-soft:#1c2a45;
+  --warn:#f0a840;--warn-soft:#3a2a12;--bad:#ff7a6b;--bad-soft:#3d1f1b;--mute:#98a1ae;--mute-soft:#232932;--shadow:none}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+header.top{position:sticky;top:0;z-index:20;background:var(--panel);border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:16px;padding:10px 20px}
+header.top .brand{font-weight:700;letter-spacing:-.01em}
+header.top .file{font-family:var(--mono);font-size:12.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+header.top button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:0;max-width:1440px;margin:0 auto}
+nav.side{position:sticky;top:49px;align-self:start;height:calc(100vh - 49px);overflow:auto;padding:18px 10px 18px 18px}
+nav.side a{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:7px;color:var(--ink2);text-decoration:none;font-size:13.5px}
+nav.side a:hover{background:var(--panel2);color:var(--ink)}
+nav.side a.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.side .cnt{font-size:11px;padding:0 6px;border-radius:9px;background:var(--warn-soft);color:var(--warn);font-weight:600}
+main{padding:18px 24px 80px;min-width:0}
+section{margin:0 0 34px;scroll-margin-top:64px}
+h2{font-size:19px;letter-spacing:-.01em;margin:6px 0 12px}
+h3{font-size:14.5px;margin:0 0 10px}
+.muted{color:var(--ink3)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow);margin-bottom:14px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
+.kv dt{color:var(--ink3)} .kv dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stat{font-size:26px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat small{font-size:13px;font-weight:500;color:var(--ink3);margin-left:4px}
+.chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;background:var(--panel2);border:1px solid var(--line);margin:2px 4px 2px 0;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;min-width:66px;text-align:center;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.s-OK,.l-recommended{background:var(--good-soft);color:var(--good)}
+.s-CHECK,.l-caution{background:var(--warn-soft);color:var(--warn)}
+.l-possible{background:var(--info-soft);color:var(--info)}
+.l-not{background:var(--mute-soft);color:var(--mute)}
+.l-tip{background:var(--panel2);color:var(--ink2)}
+.s-info{background:var(--info-soft);color:var(--info)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink3);font-weight:600;font-size:12px;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.flag td{background:var(--warn-soft)}
+.tablewrap{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:10px}
+.tablewrap table th{position:sticky;top:0;background:var(--panel);cursor:pointer;user-select:none}
+.tablewrap table th:hover{color:var(--ink)}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.toolbar label{font-size:12.5px;color:var(--ink2);display:flex;gap:6px;align-items:center}
+select,input[type=text],input[type=search]{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit;font-size:13px;max-width:100%}
+input[type=range]{accent-color:var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:var(--panel);color:var(--ink2);border:0;padding:5px 11px;font:inherit;font-size:12.5px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.advice-head{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.scheme{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);background:var(--accent-soft);padding:4px 10px;border-radius:6px}
+.advice-list{list-style:none;margin:0;padding:0}
+.advice-list li{display:grid;grid-template-columns:110px 170px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);align-items:start}
+.advice-list li:last-child{border-bottom:0}
+.advice-list .topic{font-weight:600}
+@media (max-width:760px){.advice-list li{grid-template-columns:1fr}}
+ul.plain{margin:6px 0 0;padding-left:18px} ul.plain li{margin:3px 0}
+.viewer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.view{background:#000;border-radius:10px;position:relative;overflow:hidden;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}
+.view canvas{image-rendering:pixelated;cursor:crosshair;max-width:100%;max-height:100%}
+.view .tag{position:absolute;left:8px;top:6px;color:#cfd6df;font-size:11.5px;font-family:var(--mono);pointer-events:none}
+.view .lr{position:absolute;bottom:6px;color:#8a95a3;font-size:11px;font-family:var(--mono);pointer-events:none}
+.readout{font-family:var(--mono);font-size:12.5px;color:var(--ink2);min-height:20px;margin-top:8px}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart .axis text{fill:var(--ink3);font-size:11px}
+.chart .axis line,.chart .axis path{stroke:var(--line)}
+.chart .grid line{stroke:var(--line);stroke-dasharray:2 3}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.12);border-radius:8px;padding:6px 9px;font-size:12px;white-space:nowrap;z-index:5;display:none;font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2);margin:4px 0 2px}
+.legend span{cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.legend span.off{opacity:.35}
+.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.figs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:zoom-in;box-shadow:var(--shadow)}
+.fig img{display:block;width:100%;height:220px;object-fit:cover;object-position:top;background:#fff}
+.fig div{padding:8px 10px;font-size:12.5px;color:var(--ink2)}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;z-index:50;overflow:auto;padding:30px}
+.lightbox img{display:block;margin:0 auto;max-width:min(1000px,100%);background:#fff;border-radius:6px}
+.lightbox .cap{color:#fff;text-align:center;margin:10px 0 0;font-size:13px}
+.empty{color:var(--ink3);font-size:13px;padding:6px 0}
+.heat{display:grid;grid-template-columns:minmax(0,560px) minmax(220px,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.heat{grid-template-columns:1fr} .viewer{grid-template-columns:1fr}}
+.heat canvas{width:100%;image-rendering:pixelated;border-radius:6px;background:var(--panel2);cursor:crosshair}
+.bars .row{display:grid;grid-template-columns:minmax(120px,240px) 1fr 70px;gap:10px;align-items:center;font-size:12.5px;padding:2px 0}
+.bars .bar{height:10px;border-radius:5px;background:var(--accent);opacity:.8}
+.bars .row span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
+@media (max-width:900px){.layout{grid-template-columns:1fr} nav.side{position:static;height:auto;display:flex;flex-wrap:wrap;gap:4px;padding:10px 16px}
+  main{padding:14px 16px 60px}}
+@media print{nav.side,header.top button,.toolbar{display:none} .layout{display:block} .card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">dmriplat QA</span>
+  <span class="file" id="hdrFile"></span>
+  <button id="themeBtn" title="Switch light / dark">Theme</button>
+</header>
+<div class="layout">
+  <nav class="side" id="nav"></nav>
+  <main id="main"></main>
+</div>
+<div class="lightbox" id="lb"><img alt=""><p class="cap"></p></div>
+<script id="report-data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById('report-data').textContent);
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const fmt = (v, d = 3) => v == null || v === '' ? '—' : (typeof v === 'number' ? (Math.abs(v) >= 1000 || Number.isInteger(v) ? v.toLocaleString('en-US', {maximumFractionDigits: 1}) : +v.toPrecision(d) + '') : String(v));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const PALETTE = ['#2f6fde', '#e0663a', '#1f9e74', '#a855c7', '#d4a017', '#e04f8b', '#4aa3b8', '#7a8494'];
+
+// ------------------------------------------------------------------ theme
+(() => { try { const t = localStorage.getItem('dmriplat-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  $('#themeBtn').onclick = () => { const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    const cur = document.documentElement.dataset.theme || (dark ? 'dark' : 'light'); const nx = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = nx; try { localStorage.setItem('dmriplat-theme', nx); } catch (e) {} redrawAll(); }; })();
+
+// ------------------------------------------------------------------ layout
+const M = D.meta || {};
+$('#hdrFile').textContent = `${M.input || ''} · v${M.version || ''} · ${M.created || ''}`;
+const nChecks = (D.checks || []).filter(c => c.status === 'CHECK').length;
+const SECS = [['overview', 'Overview'], ['advice', 'Advice for this data'], ['checks', 'Checks', nChecks], ['viewer', 'Image viewer'],
+  ...D.sections.map(([k, t]) => [k, t]), ['history', 'History & references']];
+const main = $('#main');
+$('#nav').innerHTML = SECS.map(([k, t, n]) => `<a href="#${k}" data-k="${k}">${esc(t)}${n ? `<span class="cnt">${n}</span>` : ''}</a>`).join('');
+main.innerHTML = SECS.map(([k, t]) => `<section id="${k}"><h2>${esc(t)}</h2><div class="body"></div></section>`).join('');
+const body = k => $(`#${k} .body`);
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) document.querySelectorAll('nav.side a').forEach(a => a.classList.toggle('on', a.dataset.k === e.target.id)); }), {rootMargin: '-45% 0px -50% 0px'});
+document.querySelectorAll('main section').forEach(s => io.observe(s));
+const redrawers = [];
+function redrawAll() { redrawers.forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
+let rT; addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(redrawAll, 150); });
+
+// ------------------------------------------------------------------ overview
+(() => {
+  const chk = D.checks || [], ok = chk.filter(c => c.status === 'OK').length;
+  const shells = (M.shells || []).map(s => `<span class="chip">b=${s.b} × ${s.count}</span>`).join('');
+  const t = (M.timings || []); const tmax = Math.max(1, ...t.map(x => x[1]));
+  body('overview').innerHTML = `
+  <div class="grid g4">
+    <div class="card"><div class="muted">Checks</div><div class="stat">${ok}<small>OK</small> ${nChecks ? `<span style="color:var(--warn)">${nChecks}</span><small>to check</small>` : ''}</div></div>
+    <div class="card"><div class="muted">Acquisition</div><div class="stat" style="font-size:18px">${esc((D.advice && D.advice.label) || '—')}</div></div>
+    <div class="card"><div class="muted">Processing time</div><div class="stat">${fmt(M.total_minutes)}<small>min</small></div><div class="muted" style="font-size:12px">${esc(M.device && M.device.summary || M.device || '')}</div></div>
+    <div class="card"><div class="muted">Brain mask</div><div class="stat">${esc(((chk.find(c => c.label === 'Brain mask volume') || {}).value || '—').split(' ')[0])}<small>ml</small></div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Input</h3><dl class="kv">
+      <dt>File</dt><dd>${esc(M.input)}</dd><dt>Folder</dt><dd class="muted">${esc(M.folder)}</dd>
+      <dt>Image</dt><dd>${esc((M.shape || []).join(' × '))} · ${esc((M.voxel_mm || []).join(' × '))} mm · ${esc(M.orientation || '')}</dd>
+      <dt>Shells</dt><dd>${shells}</dd><dt>Phase encoding</dt><dd>${esc(M.pe)} · readout ${fmt(M.readout_s)} s</dd>
+      <dt>Scanner</dt><dd>${esc(M.scanner)}</dd>
+      ${Object.entries(M.skipped || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>skipped: ${esc(v)}</dd>`).join('')}
+    </dl></div>
+    <div class="card"><h3>Time per step</h3><div class="bars">${t.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><div class="bar" style="width:${(100 * v / tmax).toFixed(1)}%"></div><span>${v < 90 ? fmt(v) + ' s' : (v / 60).toFixed(1) + ' min'}</span></div>`).join('')}</div></div>
+  </div>
+  ${(D.errors || []).length ? `<div class="card"><h3>Report sections that could not be built</h3><ul class="plain">${D.errors.map(e => `<li class="muted">${esc(e)}</li>`).join('')}</ul></div>` : ''}`;
+})();
+
+// ------------------------------------------------------------------ advice
+(() => {
+  const A = D.advice;
+  if (!A || A.error) { body('advice').innerHTML = `<p class="empty">No advice available${A && A.error ? ': ' + esc(A.error) : ''}.</p>`; return; }
+  const lvlClass = l => l === 'recommended' ? 'l-recommended' : l === 'possible' ? 'l-possible' : l === 'caution' ? 'l-caution' : l === 'tip' ? 'l-tip' : 'l-not';
+  const rec = Object.entries(A.recommended || {}).filter(([, v]) => v).map(([k]) => k);
+  const NAMES = {denoise: 'MP-PCA denoising', degibbs_auto: 'Gibbs removal', bias: 'bias correction', micro_dti: 'DTI', micro_dki: 'DKI', micro_fwdti: 'free-water DTI', micro_noddi: 'NODDI', csd: 'CSD', gqi: 'GQI', track_on: 'whole-brain tracking', tractseg: 'TractSeg', autotrack: 'AutoTrack', tractometry: 'tract profiles', markov: 'Markov', connectome: 'connectome', t1_guided: 'T1-guided atlases', cerebellum: 'cerebellum module'};
+  body('advice').innerHTML = `
+  <div class="card"><div class="advice-head"><span class="scheme">${esc(A.label)}</span><div style="flex:1;min-width:240px">${esc(A.summary)}</div></div>
+    <div class="tablewrap" style="margin-top:12px;max-height:none"><table><thead><tr><th>Shell</th><th class="num">Volumes</th><th class="num">Unique directions</th><th class="num">Harmonic order supported</th><th class="num">Largest gap on the sphere</th></tr></thead>
+    <tbody><tr><td>b = 0</td><td class="num">${A.b0}</td><td></td><td></td><td></td></tr>${(A.shells || []).map(s => `<tr><td>b = ${s.b}</td><td class="num">${s.volumes}</td><td class="num">${s.directions}</td><td class="num">${s.sh_order}</td><td class="num">${s.largest_gap_deg}°</td></tr>`).join('')}</tbody></table></div></div>
+  <div class="card"><h3>What this data supports</h3><ul class="advice-list">${(A.items || []).map(it => `<li><span><span class="pill ${lvlClass(it.level)}">${esc(it.level)}</span></span><span class="topic">${esc(it.topic)}</span><span>${esc(it.text)}</span></li>`).join('')}</ul></div>
+  <div class="grid g2">
+    <div class="card"><h3>Suggested processing options</h3><div>${rec.map(k => `<span class="chip">${esc(NAMES[k] || k)}</span>`).join('')}</div>
+      <p class="muted" style="font-size:12.5px;margin:10px 0 0">In the app, "Apply recommended options" on the Run tab sets these for a subject. On the command line: <code>dmri-advise</code> prints this advice for any series.</p></div>
+    <div class="card"><h3>For the next acquisition</h3>${(A.next_acquisition || []).length ? `<ul class="plain">${A.next_acquisition.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="empty">Nothing to change: this protocol supports every analysis in dmriplat.</p>'}</div>
+  </div>`;
+})();
+
+// ------------------------------------------------------------------ checks
+(() => {
+  let mode = nChecks ? 'check' : 'all';
+  const draw = () => {
+    const rows = (D.checks || []).filter(c => mode === 'all' || c.status !== 'OK');
+    body('checks').innerHTML = `<div class="card"><div class="toolbar"><div class="seg"><button data-m="all" class="${mode === 'all' ? 'on' : ''}">All (${(D.checks || []).length})</button><button data-m="check" class="${mode === 'check' ? 'on' : ''}">Needs attention (${nChecks})</button></div></div>
+      <div class="tablewrap" style="max-height:none"><table><thead><tr><th style="width:90px">Status</th><th>Check</th><th>Result</th></tr></thead><tbody>
+      ${rows.map(c => `<tr><td><span class="pill s-${esc(c.status)}">${esc(c.status)}</span></td><td>${esc(c.label)}</td><td>${esc(c.value)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">Every check passed.</td></tr>'}
+      </tbody></table></div>
+      ${(D.findings || []).length ? `<h3 style="margin-top:16px">Warnings from the steps</h3><ul class="plain">${D.findings.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div>`;
+    body('checks').querySelectorAll('.seg button').forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
+  };
+  draw();
+})();
+
+// ------------------------------------------------------------------ charts
+function niceTicks(lo, hi, n = 5) {
+  if (!isFinite(lo) || !isFinite(hi)) return [0, 1];
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const step0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), r = step0 / mag;
+  const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag, t = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) t.push(+v.toPrecision(12));
+  return t;
+}
+function lineChart(el, o) {
+  const draw = () => {
+    const W = Math.max(280, el.clientWidth), H = o.height || 220, P = {l: 52, r: 14, t: 10, b: 34};
+    const on = o.series.filter(s => !s.off);
+    const ys = on.flatMap(s => s.y.filter(v => v != null && isFinite(v)));
+    let lo = Math.min(...ys), hi = Math.max(...ys);
+    if (o.zero) lo = Math.min(0, lo);
+    if (!ys.length) { lo = 0; hi = 1; }
+    const pad = (hi - lo) * 0.06 || 1; lo -= o.zero && lo === 0 ? 0 : pad; hi += pad;
+    const xs = o.x, x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const X = v => P.l + (v - x0) / ((x1 - x0) || 1) * (W - P.l - P.r), Y = v => P.t + (1 - (v - lo) / ((hi - lo) || 1)) * (H - P.t - P.b);
+    const yt = niceTicks(lo, hi, 5), xt = niceTicks(x0, x1, Math.min(8, Math.floor(W / 80)));
+    let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}"><g class="grid">${yt.map(v => `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join('')}</g>
+      <g class="axis">${yt.map(v => `<text x="${P.l - 6}" y="${Y(v) + 4}" text-anchor="end">${+v.toPrecision(4)}</text>`).join('')}
+      ${xt.map(v => `<text x="${X(v)}" y="${H - P.b + 16}" text-anchor="middle">${+v.toPrecision(5)}</text>`).join('')}
+      <line x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>
+      ${o.xlabel ? `<text x="${(P.l + W - P.r) / 2}" y="${H - 4}" text-anchor="middle">${esc(o.xlabel)}</text>` : ''}
+      ${o.ylabel ? `<text transform="translate(12 ${(H - P.b + P.t) / 2}) rotate(-90)" text-anchor="middle">${esc(o.ylabel)}</text>` : ''}</g>`;
+    for (const se of on) {
+      let d = '', pen = false;
+      se.y.forEach((v, i) => { if (v == null || !isFinite(v)) { pen = false; return; } d += (pen ? 'L' : 'M') + X(xs[i]).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
+      s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.width || 1.6}" ${se.dash ? `stroke-dasharray="${se.dash}"` : ''} stroke-linejoin="round"/>`;
+      if (o.dots) se.y.forEach((v, i) => { if (v != null) s += `<circle cx="${X(xs[i])}" cy="${Y(v)}" r="1.8" fill="${se.color}"/>`; });
+    }
+    if (o.band) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(o.band)}" y2="${Y(o.band)}" stroke="${css('--warn')}" stroke-dasharray="4 3"/>`;
+    s += `<line class="hl" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" stroke="${css('--ink3')}" style="display:none"/>
+      <rect x="${P.l}" y="${P.t}" width="${W - P.l - P.r}" height="${H - P.t - P.b}" fill="transparent"/></svg>`;
+    el.innerHTML = `<div class="legend">${o.series.map((se, i) => `<span data-i="${i}" class="${se.off ? 'off' : ''}"><i style="background:${se.color}"></i>${esc(se.name)}</span>`).join('')}</div><div class="chart">${s}<div class="tip"></div></div>`;
+    el.querySelectorAll('.legend span').forEach(sp => sp.onclick = () => { const se = o.series[+sp.dataset.i]; se.off = !se.off; draw(); });
+    const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), hl = el.querySelector('.hl');
+    svg.addEventListener('mousemove', ev => {
+      const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+      let bi = 0, bd = 1e18; xs.forEach((v, i) => { const dd = Math.abs(X(v) - px); if (dd < bd) { bd = dd; bi = i; } });
+      hl.setAttribute('x1', X(xs[bi])); hl.setAttribute('x2', X(xs[bi])); hl.style.display = '';
+      tip.innerHTML = `<b>${esc(o.xname || o.xlabel || 'x')} ${xs[bi]}</b>${o.extra ? ' · ' + esc(o.extra(bi)) : ''}<br>` + on.map(se => `<span style="color:${se.color}">●</span> ${esc(se.name)}: ${fmt(se.y[bi], 4)}`).join('<br>');
+      tip.style.display = 'block'; const tx = X(xs[bi]) / W * r.width;
+      tip.style.left = Math.min(tx + 12, r.width - tip.offsetWidth - 4) + 'px'; tip.style.top = '8px';
+    });
+    svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; hl.style.display = 'none'; });
+  };
+  draw(); redrawers.push(draw);
+}
+function barChart(el, o) {
+  const draw = () => {
+    const W = Math.max(280, el.clientWidth), H = o.height || 240, n = o.values.length;
+    const P = {l: 52, r: 10, t: 10, b: o.rotate ? 92 : 30};
+    const vals = o.values.map(v => o.log ? (v > 0 ? Math.log10(v) : 0) : v);
+    const hi = Math.max(...vals, 1e-9), lo = Math.min(0, ...vals);
+    const bw = (W - P.l - P.r) / n, Y = v => P.t + (1 - (v - lo) / ((hi - lo) || 1)) * (H - P.t - P.b);
+    const yt = niceTicks(lo, hi, 4);
+    let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}"><g class="grid">${yt.map(v => `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join('')}</g><g class="axis">
+      ${yt.map(v => `<text x="${P.l - 6}" y="${Y(v) + 4}" text-anchor="end">${o.log ? (Math.pow(10, v) >= 1000 ? (Math.pow(10, v) / 1000).toPrecision(2) + 'k' : +Math.pow(10, v).toPrecision(2)) : +v.toPrecision(4)}</text>`).join('')}
+      ${o.ylabel ? `<text transform="translate(12 ${(H - P.b + P.t) / 2}) rotate(-90)" text-anchor="middle">${esc(o.ylabel)}</text>` : ''}</g>`;
+    vals.forEach((v, i) => { const x = P.l + i * bw;
+      s += `<rect data-i="${i}" x="${x + bw * 0.12}" y="${Y(Math.max(v, 0))}" width="${Math.max(1, bw * 0.76)}" height="${Math.max(0, Math.abs(Y(v) - Y(0)))}" rx="2" fill="${o.colors ? o.colors[i] : css('--accent')}"/>`;
+      if (o.labels && (o.rotate || n <= 30)) s += o.rotate ? `<text class="axis" transform="translate(${x + bw / 2 + 3} ${H - P.b + 8}) rotate(-60)" text-anchor="end" style="fill:${css('--ink3')};font-size:10.5px">${esc(o.labels[i])}</text>`
+        : `<text x="${x + bw / 2}" y="${H - P.b + 16}" text-anchor="middle" style="fill:${css('--ink3')};font-size:10.5px">${esc(o.labels[i])}</text>`; });
+    s += `</svg>`;
+    el.innerHTML = (o.legend ? `<div class="legend">${o.legend.map(([n, c]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('')}</div>` : '') + `<div class="chart">${s}<div class="tip"></div></div>`;
+    const tip = el.querySelector('.tip'), svg = el.querySelector('svg');
+    svg.querySelectorAll('rect[data-i]').forEach(r => { r.onmousemove = ev => { const i = +r.dataset.i, b = svg.getBoundingClientRect();
+      tip.innerHTML = o.tip ? o.tip(i) : `${esc(o.labels ? o.labels[i] : i)}: ${fmt(o.values[i])}`; tip.style.display = 'block';
+      tip.style.left = Math.min(ev.clientX - b.left + 12, b.width - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(0, ev.clientY - b.top - 40) + 'px'; };
+      r.onmouseleave = () => tip.style.display = 'none'; });
+  };
+  draw(); redrawers.push(draw);
+}
+function sortableTable(t) {
+  const isNum = c => t.rows.every(r => r[c] === '' || r[c] == null || typeof r[c] === 'number');
+  const numCols = t.columns.map((_, c) => isNum(c));
+  const fi = t.columns.indexOf('flag');
+  let key = -1, dir = 1, q = '';
+  const wrap = document.createElement('div');
+  const draw = () => {
+    let rows = t.rows.filter(r => !q || r.join(' ').toLowerCase().includes(q));
+    if (key >= 0) rows = rows.slice().sort((a, b) => { const x = a[key], y = b[key]; if (x === '' || x == null) return 1; if (y === '' || y == null) return -1; return (numCols[key] ? x - y : String(x).localeCompare(String(y))) * dir; });
+    wrap.querySelector('tbody').innerHTML = rows.map(r => `<tr class="${fi >= 0 && r[fi] ? 'flag' : ''}">${r.map((v, c) => `<td class="${numCols[c] ? 'num' : ''}">${esc(numCols[c] ? fmt(v, 4) : v)}</td>`).join('')}</tr>`).join('');
+    wrap.querySelectorAll('th').forEach((th, c) => th.textContent = t.columns[c] + (c === key ? (dir > 0 ? ' ▲' : ' ▼') : ''));
+  };
+  wrap.className = 'card';
+  wrap.innerHTML = `<div class="toolbar" style="justify-content:space-between"><h3 style="margin:0">${esc(t.title)}</h3><input type="search" placeholder="Filter rows"></div>
+    ${t.note ? `<p class="muted" style="margin:-4px 0 10px;font-size:12.5px">${esc(t.note)}</p>` : ''}
+    <div class="tablewrap"><table><thead><tr>${t.columns.map((c, i) => `<th class="${numCols[i] ? 'num' : ''}">${esc(c)}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`;
+  wrap.querySelectorAll('th').forEach((th, c) => th.onclick = () => { dir = key === c ? -dir : (numCols[c] ? -1 : 1); key = c; draw(); });
+  wrap.querySelector('input').oninput = e => { q = e.target.value.toLowerCase(); draw(); };
+  draw();
+  return wrap;
+}
+function figures(sec) {
+  const f = (D.figures || []).filter(x => x.section === sec);
+  if (!f.length) return '';
+  return `<div class="card"><h3>Figures</h3><div class="figs">${f.map(x => `<div class="fig" data-i="${D.figures.indexOf(x)}"><img loading="lazy" alt="${esc(x.title)}" src="data:image/png;base64,${x.png}"><div>${esc(x.title)}</div></div>`).join('')}</div></div>`;
+}
+document.addEventListener('click', e => { const f = e.target.closest('.fig'); if (!f) return; const x = D.figures[+f.dataset.i];
+  const lb = $('#lb'); lb.querySelector('img').src = 'data:image/png;base64,' + x.png; lb.querySelector('.cap').textContent = x.title; lb.style.display = 'block'; });
+$('#lb').onclick = () => $('#lb').style.display = 'none';
+addEventListener('keydown', e => { if (e.key === 'Escape') $('#lb').style.display = 'none'; });
+function addTables(sec, el) { (D.tables || []).filter(t => t.section === sec).forEach(t => el.appendChild(sortableTable(t))); }
+
+// ------------------------------------------------------------------ viewer
+async function gunzip(b64) {
+  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  if (typeof DecompressionStream === 'undefined') throw new Error('this browser cannot decompress the images (use a recent Safari, Chrome or Firefox)');
+  return new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+const CMAPS = {
+  gray: t => [t, t, t],
+  viridis: t => lerpStops(t, [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]]),
+  hot: t => lerpStops(t, [[0, 0, 0], [180, 20, 0], [255, 140, 0], [255, 255, 120]]),
+};
+function lerpStops(t, st) { const x = t / 255 * (st.length - 1), i = Math.min(st.length - 2, Math.floor(x)), f = x - i;
+  return [0, 1, 2].map(k => st[i][k] + (st[i + 1][k] - st[i][k]) * f); }
+function labelColor(id) { const h = (id * 137.508) % 360, s = 62 + (id * 7) % 25, l = 48 + (id * 13) % 18;
+  const a = s / 100 * Math.min(l / 100, 1 - l / 100), f = n => { const k = (n + h / 30) % 12; return 255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
+  return [f(0), f(8), f(4)]; }
+(() => {
+  const V = D.viewer, el = body('viewer');
+  if (!V) { el.innerHTML = '<p class="empty">No images for the viewer.</p>'; return; }
+  const [nx, ny, nz] = V.dims, [vx, vy, vz] = V.voxel_mm;
+  const bases = V.volumes.filter(v => v.kind === 'gray' || v.kind === 'rgb');
+  const overlays = V.volumes.filter(v => v.kind === 'label' || v.kind === 'mask' || v.kind === 'rgb');
+  el.innerHTML = `<div class="card"><div class="toolbar">
+    <label>Image <select id="vBase">${bases.map((v, i) => `<option value="${V.volumes.indexOf(v)}" ${v.name === 'FA' ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+    <label>Overlay <select id="vOv"><option value="-1">none</option>${overlays.map(v => `<option value="${V.volumes.indexOf(v)}" ${v.name === 'brain mask' ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+    <label>Opacity <input type="range" id="vOp" min="0" max="1" step="0.05" value="0.45"></label>
+    <label>Brightness <input type="range" id="vGain" min="0.4" max="2.5" step="0.05" value="1"></label>
+    <label><input type="checkbox" id="vCross" checked> crosshair</label></div>
+    <div class="viewer"><div class="view"><canvas data-p="ax"></canvas><span class="tag">axial</span><span class="lr" style="left:8px">L</span><span class="lr" style="right:8px">R</span></div>
+      <div class="view"><canvas data-p="co"></canvas><span class="tag">coronal</span><span class="lr" style="left:8px">L</span><span class="lr" style="right:8px">R</span></div>
+      <div class="view"><canvas data-p="sa"></canvas><span class="tag">sagittal</span><span class="lr" style="left:8px">P</span><span class="lr" style="right:8px">A</span></div></div>
+    <div class="readout" id="vRead">Loading images…</div>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 0">Click to move the cursor; scroll over a view to step through slices. Parcellations show the region name under the cursor. Images are cropped to the brain mask.</p></div>`;
+  const cache = {}, cur = [nx >> 1, ny >> 1, nz >> 1];
+  const get = async i => cache[i] || (cache[i] = (async () => { const v = V.volumes[i]; const u8 = await gunzip(v.data);
+    return v.kind === 'label' ? new Uint16Array(u8.buffer, u8.byteOffset, u8.byteLength / 2) : u8; })());
+  const idx = (x, y, z) => x + nx * (y + ny * z);
+  const canv = [...el.querySelectorAll('canvas')];
+  const geom = {ax: [nx, ny, vx, vy], co: [nx, nz, vx, vz], sa: [ny, nz, vy, vz]};
+  const to3 = (p, u, v) => p === 'ax' ? [u, v, cur[2]] : p === 'co' ? [u, cur[1], v] : [cur[0], u, v];
+  let baseI = +$('#vBase').value, ovI = +$('#vOv').value;
+  async function render() {
+    const bv = V.volumes[baseI], b = await get(baseI), ov = ovI >= 0 ? V.volumes[ovI] : null, o = ov ? await get(ovI) : null;
+    const op = +$('#vOp').value, gain = +$('#vGain').value, cross = $('#vCross').checked, cm = CMAPS[bv.cmap] || CMAPS.gray;
+    for (const c of canv) {
+      const p = c.dataset.p, [w, h, sw, sh] = geom[p];
+      c.width = w; c.height = h;
+      const box = c.parentElement.getBoundingClientRect(), sc = Math.min(box.width / (w * sw), box.height / (h * sh));
+      c.style.width = (w * sw * sc) + 'px'; c.style.height = (h * sh * sc) + 'px';
+      const ctx = c.getContext('2d'), im = ctx.createImageData(w, h);
+      for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
+        const [x, y, z] = to3(p, u, v), i = idx(x, y, z), k = ((h - 1 - v) * w + u) * 4;
+        let r, g, bb;
+        if (bv.kind === 'rgb') { r = b[3 * i] * gain; g = b[3 * i + 1] * gain; bb = b[3 * i + 2] * gain; }
+        else { [r, g, bb] = cm(Math.min(255, b[i] * gain)); }
+        if (o) {
+          if (ov.kind === 'label' && o[i]) { const lc = labelColor(o[i]); r = r * (1 - op) + lc[0] * op; g = g * (1 - op) + lc[1] * op; bb = bb * (1 - op) + lc[2] * op; }
+          else if (ov.kind === 'rgb') { r = r * (1 - op) + o[3 * i] * op; g = g * (1 - op) + o[3 * i + 1] * op; bb = bb * (1 - op) + o[3 * i + 2] * op; }
+          else if (ov.kind === 'mask' && o[i]) {   // outline only
+            const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([du, dv]) => { const uu = u + du, vv = v + dv; if (uu < 0 || vv < 0 || uu >= w || vv >= h) return true; const [a1, a2, a3] = to3(p, uu, vv); return !o[idx(a1, a2, a3)]; });
+            if (nb) { r = 255 * op + r * (1 - op); g = 60 * op + g * (1 - op); bb = 60 * op + bb * (1 - op); } }
+        }
+        im.data[k] = r; im.data[k + 1] = g; im.data[k + 2] = bb; im.data[k + 3] = 255;
+      }
+      ctx.putImageData(im, 0, 0);
+      if (cross) { const cu = p === 'sa' ? cur[1] : cur[0], cv = p === 'ax' ? cur[1] : cur[2];
+        ctx.fillStyle = 'rgba(80,220,255,.55)'; ctx.fillRect(cu, 0, 1, h); ctx.fillRect(0, h - 1 - cv, w, 1); }
+    }
+    readout(b, o, bv, ov);
+  }
+  function readout(b, o, bv, ov) {
+    const i = idx(...cur);
+    let s = `voxel ${cur.join(', ')}  ·  ${esc(bv.name)} `;
+    s += bv.kind === 'rgb' ? '' : `${fmt(bv.min + b[i] / 255 * (bv.max - bv.min), 3)}${bv.unit ? ' ' + esc(bv.unit) : ''}`;
+    if (ov && ov.kind === 'label') s += `  ·  ${esc(ov.name)}: ${o[i] ? esc(ov.names[o[i]] || o[i]) : '—'}`;
+    $('#vRead').innerHTML = s;
+  }
+  const pick = (c, ev) => { const r = c.getBoundingClientRect(), p = c.dataset.p, [w, h] = geom[p];
+    const u = Math.max(0, Math.min(w - 1, Math.floor((ev.clientX - r.left) / r.width * w))), v = Math.max(0, Math.min(h - 1, h - 1 - Math.floor((ev.clientY - r.top) / r.height * h)));
+    return to3(p, u, v); };
+  canv.forEach(c => {
+    c.addEventListener('click', ev => { const q = pick(c, ev); cur[0] = q[0]; cur[1] = q[1]; cur[2] = q[2]; render(); });
+    c.addEventListener('mousemove', async ev => { const q = pick(c, ev), save = cur.slice(); cur.splice(0, 3, ...q);
+      const bv = V.volumes[baseI], ov = ovI >= 0 ? V.volumes[ovI] : null; readout(await get(baseI), ov ? await get(ovI) : null, bv, ov); cur.splice(0, 3, ...save); });
+    c.addEventListener('wheel', ev => { ev.preventDefault(); const p = c.dataset.p, a = p === 'ax' ? 2 : p === 'co' ? 1 : 0, n = V.dims[a];
+      cur[a] = Math.max(0, Math.min(n - 1, cur[a] + (ev.deltaY > 0 ? -1 : 1))); render(); }, {passive: false});
+  });
+  $('#vBase').onchange = e => { baseI = +e.target.value; render(); };
+  $('#vOv').onchange = e => { ovI = +e.target.value; render(); };
+  ['#vOp', '#vGain', '#vCross'].forEach(s => $(s).oninput = render);
+  render().catch(e => { $('#vRead').textContent = 'Viewer unavailable: ' + e.message; });
+  redrawers.push(() => render());
+})();
+
+// ------------------------------------------------------------------ data quality
+(() => {
+  const el = body('quality');
+  const mo = D.motion;
+  if (mo) {
+    const c = mo.cols, x = c.volume, bv = c.bval || [];
+    const card = document.createElement('div'); card.className = 'card';
+    const s = mo.summary || {};
+    card.innerHTML = `<div class="toolbar" style="justify-content:space-between"><h3 style="margin:0">Head motion and eddy currents</h3>
+      <div class="seg"><button data-k="t" class="on">Translation</button><button data-k="r">Rotation</button><button data-k="fd">Framewise displacement</button></div></div>
+      <p class="muted" style="margin:-4px 0 6px;font-size:12.5px">max ${fmt(s.max_translation_mm)} mm / ${fmt(s.max_rotation_deg)}°, mean FD ${fmt(s.mean_framewise_displacement_mm)} mm (includes ≈ 0.1–0.2 mm estimation jitter). Hover for values; click a legend entry to hide it.</p><div class="ch"></div>`;
+    el.appendChild(card);
+    const ch = card.querySelector('.ch'), extra = i => `b = ${bv[i] ?? '?'}`;
+    const show = k => { card.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+      const S = k === 't' ? [['x', c.tx_mm], ['y', c.ty_mm], ['z', c.tz_mm]] : k === 'r' ? [['x', c.rx_deg], ['y', c.ry_deg], ['z', c.rz_deg]] : [['FD', c.framewise_displacement_mm]];
+      if (ch._d) redrawers.splice(redrawers.indexOf(ch._d), 1);
+      lineChart(ch, {x, xname: 'volume', xlabel: 'volume', extra, dots: true, zero: k === 'fd', band: k === 'fd' ? 0.5 : null,
+        ylabel: k === 't' ? 'mm' : k === 'r' ? 'degrees' : 'mm', series: S.map(([n, y], i) => ({name: n, y, color: PALETTE[i]}))});
+      ch._d = redrawers[redrawers.length - 1]; };
+    card.querySelectorAll('.seg button').forEach(b => b.onclick = () => show(b.dataset.k));
+    show('t');
+    if (mo.outliers.length) {
+      const oc = document.createElement('div'); oc.className = 'card';
+      const nv = x.length, ns = mo.slices;
+      oc.innerHTML = `<h3>Slices replaced as signal dropouts (${mo.outliers.length})</h3><canvas width="${nv}" height="${ns}" style="width:100%;height:160px;image-rendering:pixelated;background:var(--panel2);border-radius:6px"></canvas><div class="muted" style="font-size:12px">volume → (horizontal), slice ↑ (vertical); red = replaced</div>`;
+      el.appendChild(oc);
+      const ctx = oc.querySelector('canvas').getContext('2d'); ctx.fillStyle = '#d0453a';
+      mo.outliers.forEach(([v, sl]) => ctx.fillRect(v, ns - 1 - sl, 1, 1));
+    }
+  }
+  if (D.residual) {
+    const r = D.residual, card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<h3>Tensor residual per volume</h3><p class="muted" style="margin:-4px 0 6px;font-size:12.5px">Median |residual| / S0; a volume far above others of the same b-value is a candidate artefact (listed in the checks).</p><div class="ch"></div>`;
+    el.appendChild(card);
+    const bs = [...new Set(r.b.map(b => Math.round(b / 100) * 100))].sort((a, b) => a - b);
+    barChart(card.querySelector('.ch'), {values: r.residual, colors: r.b.map(b => PALETTE[bs.indexOf(Math.round(b / 100) * 100) % PALETTE.length]),
+      legend: bs.map((b, i) => [`b = ${b}`, PALETTE[i % PALETTE.length]]), height: 200, tip: i => `volume ${r.volume[i]} · b = ${r.b[i]}<br>residual ${fmt(r.residual[i], 3)}`});
+  }
+  const m = D.metrics || {};
+  const k = Object.keys(m).filter(x => /^(snr|cnr)/.test(x));
+  if (k.length) { const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<h3>SNR and CNR</h3><div>${k.map(x => `<span class="chip">${esc(x.replace('_', ' ').replace('cnr b', 'CNR b=').replace('snr b0', 'SNR b0'))}: <b>${fmt(m[x], 3)}</b></span>`).join('')}</div><p class="muted" style="font-size:12.5px;margin:8px 0 0">σ from ${esc(m.sigma_source || '—')}; SNR = mean b0 / σ; CNR = spread across directions / σ (brain medians).</p>`;
+    el.appendChild(card); }
+  el.insertAdjacentHTML('beforeend', figures('quality'));
+})();
+
+// ------------------------------------------------------------------ models
+(() => { const el = body('models'); el.innerHTML = figures('models') || '<p class="empty">No model outputs in this run.</p>'; })();
+
+// ------------------------------------------------------------------ tracts & profiles
+(() => {
+  const el = body('tracts'), P = D.profiles;
+  if (P) {
+    const runs = Object.keys(P), card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<h3>Tract profiles</h3><div class="toolbar">
+      <label>Run <select class="pr">${runs.map(r => `<option>${esc(r)}</option>`).join('')}</select></label>
+      <label>Bundle <select class="pb"></select></label><label>Metric <select class="pm"></select></label>
+      <label><input type="checkbox" class="pl" checked> show the other hemisphere</label></div><div class="ch"></div>
+      <p class="muted" style="font-size:12.5px;margin:6px 0 0">100 nodes along the bundle (L→R, P→A or I→S). Gaps are nodes with too few streamlines.</p>`;
+    el.appendChild(card);
+    const pr = card.querySelector('.pr'), pb = card.querySelector('.pb'), pm = card.querySelector('.pm'), pl = card.querySelector('.pl'), ch = card.querySelector('.ch');
+    const twin = b => b.endsWith('_left') ? b.replace(/_left$/, '_right') : b.endsWith('_right') ? b.replace(/_right$/, '_left') : b.endsWith('_L') ? b.slice(0, -1) + 'R' : b.endsWith('_R') ? b.slice(0, -1) + 'L' : null;
+    const fillRun = () => { const R = P[pr.value], bs = Object.keys(R.bundles).sort();
+      pb.innerHTML = bs.map(b => `<option>${esc(b)}</option>`).join(''); const fa = R.metrics.includes('FA') ? 'FA' : R.metrics[0];
+      pm.innerHTML = R.metrics.map(m => `<option ${m === fa ? 'selected' : ''}>${esc(m)}</option>`).join(''); draw(); };
+    const draw = () => { const R = P[pr.value], b = pb.value, m = pm.value, y = (R.bundles[b] || {})[m] || [];
+      const S = [{name: b, y, color: PALETTE[0], width: 2.2}], t = twin(b);
+      if (pl.checked && t && R.bundles[t] && R.bundles[t][m]) S.push({name: t, y: R.bundles[t][m], color: PALETTE[1], dash: '5 3'});
+      const n = Math.max(...S.map(s => s.y.length));
+      if (ch._d) redrawers.splice(redrawers.indexOf(ch._d), 1);
+      lineChart(ch, {x: [...Array(n).keys()], xname: 'node', xlabel: 'node along the bundle', ylabel: m, series: S, height: 240});
+      ch._d = redrawers[redrawers.length - 1]; };
+    pr.onchange = fillRun; pb.onchange = draw; pm.onchange = draw; pl.onchange = draw; fillRun();
+  }
+  addTables('tracts', el);
+  el.insertAdjacentHTML('beforeend', figures('tracts'));
+  if (!el.children.length) el.innerHTML = '<p class="empty">No tractography outputs in this run.</p>';
+})();
+
+// ------------------------------------------------------------------ connectome
+function heatmap(el, C) {
+  const n = C.names.length, card = el;
+  const W = new Float32Array(n * n); let mx = 0;
+  C.edges.forEach(([i, j, w]) => { W[i * n + j] = W[j * n + i] = w; mx = Math.max(mx, w); });
+  card.innerHTML = `<div class="heat"><div style="position:relative"><canvas width="${n}" height="${n}"></canvas><div class="tip"></div></div>
+    <div><div class="toolbar"><label><input type="checkbox" class="lg" checked> log scale</label></div><div class="side"></div></div></div>`;
+  const cv = card.querySelector('canvas'), tip = card.querySelector('.tip'), lg = card.querySelector('.lg');
+  const draw = () => { const ctx = cv.getContext('2d'), im = ctx.createImageData(n, n), lmx = Math.log10(mx + 1);
+    for (let k = 0; k < n * n; k++) { const w = W[k], t = w <= 0 ? -1 : (lg.checked ? Math.log10(w + 1) / lmx : w / mx);
+      const c = t < 0 ? [0, 0, 0, 0] : [...lerpStops(255 * Math.pow(t, lg.checked ? 1 : 0.5), [[20, 14, 54], [113, 31, 129], [214, 70, 98], [252, 154, 80], [252, 253, 191]]), 255];
+      im.data.set(c, k * 4); }
+    ctx.putImageData(im, 0, 0); };
+  lg.onchange = draw; draw();
+  card.querySelector('.side').innerHTML = `<dl class="kv"><dt>Nodes</dt><dd>${n}</dd><dt>Edges</dt><dd>${C.edges.length.toLocaleString()}</dd><dt>Weight</dt><dd>${esc(C.kind)}</dd>
+    ${Object.entries(C.graph || {}).map(([k, v]) => `<dt>${esc(k.replace(/_/g, ' '))}</dt><dd>${fmt(v, 4)}</dd>`).join('')}</dl>
+    ${(C.outside || []).length ? `<p style="font-size:12.5px;color:var(--warn);margin-top:10px">${C.outside.length} node(s) mostly outside the diffusion coverage: ${esc(C.outside.slice(0, 8).join(', '))}${C.outside.length > 8 ? '…' : ''}</p>` : ''}
+    <p class="muted" style="font-size:12.5px">Hover the matrix for the two regions and their connection.</p>`;
+  cv.onmousemove = ev => { const r = cv.getBoundingClientRect(), i = Math.floor((ev.clientY - r.top) / r.height * n), j = Math.floor((ev.clientX - r.left) / r.width * n);
+    if (i < 0 || j < 0 || i >= n || j >= n) return;
+    tip.innerHTML = `${esc(C.names[i])}<br>↔ ${esc(C.names[j])}<br><b>${fmt(W[i * n + j], 4)}</b> ${esc(C.kind)}`; tip.style.display = 'block';
+    tip.style.left = Math.min(ev.clientX - r.left + 14, r.width - tip.offsetWidth) + 'px'; tip.style.top = (ev.clientY - r.top + 14) + 'px'; };
+  cv.onmouseleave = () => tip.style.display = 'none';
+}
+(() => {
+  const el = body('connectome'), C = D.connectomes || {};
+  const keys = Object.keys(C).filter(k => !k.startsWith('cerebellum '));
+  if (keys.length) { const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<div class="toolbar" style="justify-content:space-between"><h3 style="margin:0">Structural connectome</h3><select>${keys.map(k => `<option>${esc(k)}</option>`).join('')}</select></div><div class="hm"></div>`;
+    el.appendChild(card); const s = card.querySelector('select'), go = () => heatmap(card.querySelector('.hm'), C[s.value]); s.onchange = go; go(); }
+  addTables('connectome', el);
+  el.insertAdjacentHTML('beforeend', figures('connectome'));
+  if (!el.children.length) el.innerHTML = '<p class="empty">No connectome in this run.</p>';
+})();
+
+// ------------------------------------------------------------------ cerebellum
+(() => {
+  const el = body('cerebellum'), t = (D.tables || []).find(x => x.section === 'cerebellum' && x.title === 'Cerebellar tracts');
+  if (t) { const ib = t.columns.indexOf('bundle'), is = t.columns.indexOf('streamlines'), ig = t.columns.indexOf('pathway'), ifl = t.columns.indexOf('flag');
+    const groups = [...new Set(t.rows.map(r => r[ig]))], card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<h3>Cerebellar tracts: streamlines per bundle</h3><p class="muted" style="margin:-4px 0 6px;font-size:12.5px">Log scale; red bars are flagged to check (see the table).</p><div class="ch"></div>`;
+    el.appendChild(card);
+    barChart(card.querySelector('.ch'), {values: t.rows.map(r => +r[is] || 0), labels: t.rows.map(r => r[ib]), rotate: true, log: true, height: 260,
+      colors: t.rows.map(r => r[ifl] ? css('--bad') : PALETTE[groups.indexOf(r[ig]) % PALETTE.length]),
+      legend: groups.map((g, i) => [g, PALETTE[i % PALETTE.length]]).concat([['flagged', css('--bad')]]),
+      tip: i => `<b>${esc(t.rows[i][ib])}</b> ${esc(t.rows[i][t.columns.indexOf('name')] || '')}<br>${fmt(t.rows[i][is])} streamlines${t.rows[i][ifl] ? '<br><span style="color:var(--warn)">' + esc(t.rows[i][ifl]) + '</span>' : ''}`}); }
+  const C = D.connectomes || {}, keys = Object.keys(C).filter(k => k.startsWith('cerebellum '));
+  if (keys.length) { const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<div class="toolbar" style="justify-content:space-between"><h3 style="margin:0">Cerebello-cerebral connectome</h3><select>${keys.map(k => `<option>${esc(k.slice(11))}</option>`).join('')}</select></div><div class="hm"></div>`;
+    el.appendChild(card); const s = card.querySelector('select'), go = () => heatmap(card.querySelector('.hm'), C['cerebellum ' + s.value]); s.onchange = go; go(); }
+  addTables('cerebellum', el);
+  el.insertAdjacentHTML('beforeend', figures('cerebellum'));
+  if (!el.children.length) el.innerHTML = '<p class="empty">The cerebellum module was not run.</p>';
+})();
+
+// ------------------------------------------------------------------ history
+(() => {
+  body('history').innerHTML = `<div class="card"><h3>Steps applied to the preprocessed series</h3>${(D.history || []).length ? `<ol style="margin:0;padding-left:20px;font-family:var(--mono);font-size:12px">${D.history.map(h => `<li style="margin:3px 0">${esc(h.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol>` : '<p class="empty">—</p>'}</div>
+  <div class="card"><h3>Cite</h3><ul class="plain">${(D.references || []).map(r => `<li>${esc(r)}</li>`).join('')}<li>Method design: PreQual (Cai et al., Magn Reson Med 2021).</li></ul></div>`;
+})();
+</script>
+</body>
+</html>

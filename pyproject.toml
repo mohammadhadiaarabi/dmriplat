@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dmriplat"
+version = "0.22.0"
+description = "Coordinate-safe diffusion MRI platform: import, gradient checks, MP-PCA denoising, Gibbs removal, susceptibility distortion correction, eddy-current and motion correction, bias correction, tensor fitting, one-command pipeline with an interactive HTML QA report and acquisition advice, MSMT-CSD, GQI, deterministic tractography, TractSeg"
+readme = "README.md"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE.md", "THIRD_PARTY.md"]
+requires-python = ">=3.10"
+authors = [{name = "the dmriplat authors"}]
+keywords = ["diffusion MRI", "tractography", "connectome", "DTI", "NODDI", "BIDS", "OpenNeuro", "neuroimaging"]
+classifiers = ["Programming Language :: Python :: 3", "Operating System :: MacOS", "Operating System :: POSIX :: Linux", "Intended Audience :: Science/Research", "Topic :: Scientific/Engineering :: Medical Science Apps."]
+dependencies = ["numpy>=1.22", "scipy>=1.8", "nibabel>=4.0", "matplotlib>=3.5", "threadpoolctl>=3", "psutil>=5.8"]
+
+[project.optional-dependencies]
+synb0 = ["onnx>=1.14", "onnxruntime>=1.16"]
+tractseg = ["onnx>=1.14", "onnxruntime>=1.16"]
+gpu = ["torch>=2.3"]
+fastreg = ["picsl_greedy>=1.4"]
+viz3d = ["yabplot>=0.6", "pyvista>=0.44", "scikit-image>=0.20"]
+test = ["pytest>=7"]
+
+[project.scripts]
+dmri-advise = "dmriplat.advisor:main"
+dmri-autotrack = "dmriplat.autotrack:main"
+dmri-batch = "dmriplat.batch:main"
+dmri-biascorrect = "dmriplat.cli_preproc:biascorrect_main"
+dmri-cerebellum = "dmriplat.cerebellum:main"
+dmri-connectome = "dmriplat.connectome_workflow:main"
+dmri-degibbs = "dmriplat.cli_preproc:degibbs_main"
+dmri-denoise = "dmriplat.cli_preproc:denoise_main"
+dmri-eddy = "dmriplat.cli_preproc:eddy_main"
+dmri-fetch = "dmriplat.fetch:main"
+dmri-fod = "dmriplat.fod_workflow:fod_main"
+dmri-gpu-check = "dmriplat.gpu_selftest:main"
+dmri-gqi = "dmriplat.gqi_workflow:gqi_main"
+dmri-gui = "dmriplat.gui.server:main"
+dmri-import = "dmriplat.cli:main"
+dmri-markov = "dmriplat.markov_workflow:main"
+dmri-micro = "dmriplat.micro_workflow:main"
+dmri-models = "dmriplat.synb0.models:main"
+dmri-preproc = "dmriplat.pipeline:main"
+dmri-sdc = "dmriplat.cli_preproc:sdc_main"
+dmri-surfatlas = "dmriplat.surface_atlas:main"
+dmri-tensor = "dmriplat.cli_preproc:tensor_main"
+dmri-track = "dmriplat.gqi_workflow:track_main"
+dmri-tractometry = "dmriplat.tractometry:main"
+dmri-tractseg = "dmriplat.tractseg.pipeline:main"
+dmri-view = "dmriplat.viz3d:main"
+dmri-workflow = "dmriplat.workflow.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dmriplat = ["gui/static/*", "report/*", "_kernels_src/*", "_kernels_src/src/*", "*.json", "data/*", "data/**/*"]

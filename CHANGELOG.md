@@ -1,0 +1,51 @@
+# Changelog
+
+Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
+
+## 0.22.0
+
+First public release on GitHub: PolyForm Noncommercial licence, third-party notices, continuous tests (macOS, Linux, Windows), release builds, shorter README with the full manual in `docs/MANUAL.md`.
+
+## 0.21.0
+
+The QA report is now an interactive HTML page (one file, works offline, also in the app's QA tab): checks you can filter, a linked three-plane image viewer with region names, interactive motion, profile and connectome charts, sortable tables and every figure (PDF still available with --pdf-report). New acquisition advice (dmri-advise, the Run tab and the report): single-shell, multi-shell or DSI-like, what each analysis needs and whether this data supports it, the options that suit it (one click to apply), and what to change in the next scan.
+
+## 0.20.0
+
+The diffusion brain mask now keeps the brain stem and cerebellum when the coil leaves them dark (brain stem 18% → 96% covered; cerebellar tracts and cerebello-cerebral connections were missing without it), with a coverage warning in the cerebellum step; head motion between the AP and PA scans is estimated during distortion correction; T1 → DWI keeps the better of two registrations by mutual information; Markov tractography stops closed loops; cerebellar tracts share streamlines between DRTC and CTC and the cortico-ponto-cerebellar tracts are re-assigned by their cortical end; QA report crash fixed.
+
+## 0.19.0
+
+Cerebellum module (--cerebellum, dmri-cerebellum, GUI option): cerebellum-only (SUIT-style) registration; lobules and deep nuclei; functional atlases (MDTB-10, Buckner 7/17, Nettekoven 32/68); the 19 tracts of the multi-subject cerebellar tract atlas (Carrasco Guerrero et al. 2026) with profiles; cerebello-cerebral connectomes by peduncle, and a cerebellar-to-cerebral network check.
+
+## 0.18.0
+
+The subject's own parcellation from the T1 without FreeSurfer (BrainChop, MIT): the 84-node Desikan-Killiany atlas dk-t1, and functional atlases (Schaefer…) placed on the subject's own anatomical regions (--cortex-source t1, GUI option). BrainChop is installed by the installer (macOS 14+).
+
+## 0.17.1
+
+AutoTrack-based Markov bundles use wider corridors and end regions; weak Markov bundles are flagged (log, table, QA); the Markov connectome is also written thresholded at 1 expected streamline, with graph measures and a comparison figure against SIFT2; clearer figure titles; Greedy no longer prints a matrix after the run.
+
+## 0.17.0
+
+Markov tractography (after MPAT): exact bundle densities and density-weighted tract profiles for TractSeg / AutoTrack bundles, and a seed-free connectome, solved as an absorbing Markov chain instead of sampling streamlines (GUI option, --markov, dmri-markov). Faster with the Rust kernels.
+
+## 0.16.2
+
+Odd/even slice model follows the stripe size along the head more closely (every slab within ±0.9%); new QA checks for b0–T1 agreement, phase-encoding axis and slice intensity; AutoTrack logs why it uses few workers and notes sparse bundles.
+
+## 0.16.1
+
+Preprocessing fixes — odd/even slice stripes (present in the raw data) corrected, quality-guided field-map unwrapping (fixes the orbitofrontal field), no FW-corrected MD for single-shell data and empty FW maps in pure free water.
+
+## 0.16.0
+
+Schaefer parcels placed with the subject's own cortical surfaces (FreeSurfer folder or TopoFit), with a TopoFit-vs-FreeSurfer check; atlas building 20× faster with far less memory.
+
+## 0.15.2
+
+AutoTrack flags near-empty or one-sided bundles; safer first-run memory estimate; Greedy output kept out of the log; field-map axis test in the log.
+
+## 0.15.1
+
+Faster T1 registration with Greedy (T1 stage ~2.5× faster), independent b0–T1 and phase-encoding-axis checks for field maps, smaller QA reports, AutoTrack workers sized from measured memory.

@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dmriplat</title>
+<style>
+:root{--bg:#0f1218;--panel:#161b23;--panel2:#1c2330;--line:#2a3342;--text:#e6eaf0;--muted:#8d98a8;--accent:#4f9cf7;--ok:#3fbf7f;--warn:#e0a83e;--bad:#e5606a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:16px;margin:0;letter-spacing:.3px}
+header .ver{color:var(--muted);font-size:12px}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.pill{font-size:11px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);color:var(--muted)}
+.pill.on{color:var(--ok);border-color:#285f45}
+button.b.on{border-color:var(--acc,#4a9eff)}
+main{flex:1;display:flex;min-height:0}
+aside{width:250px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+aside .head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--line)}
+#subjects{overflow:auto;flex:1}
+.subj{padding:9px 12px;border-bottom:1px solid #1f2632;cursor:pointer}
+.subj:hover{background:var(--panel2)}
+.subj.sel{background:#1f2a3b;border-left:3px solid var(--accent);padding-left:9px}
+.subj .st{font-size:11px;color:var(--muted)}
+section#content{flex:1;display:flex;flex-direction:column;min-width:0}
+nav{display:flex;gap:2px;padding:6px 10px 0;border-bottom:1px solid var(--line);background:var(--panel);overflow-x:auto}
+nav button{background:none;border:none;color:var(--muted);padding:8px 12px;border-bottom:2px solid transparent;cursor:pointer;font:inherit;white-space:nowrap}
+nav button.act{color:var(--text);border-bottom-color:var(--accent)}
+.tab{display:none;flex:1;overflow:auto;padding:16px}
+.tab.act{display:block}
+#tab-viewer.act{display:flex;padding:0}
+button.b,select,input[type=text],input[type=number]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit}
+button.b{cursor:pointer}
+button.b:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+.card h3{margin:0 0 10px;font-size:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #222b38}
+th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel)}
+.muted{color:var(--muted)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.field{display:grid;grid-template-columns:130px 1fr auto;gap:8px;align-items:center;margin:6px 0}
+.field input{width:100%}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 18px}
+.opts label{display:flex;gap:8px;align-items:center;padding:3px 0}
+pre.log{background:#0b0e13;border:1px solid var(--line);border-radius:6px;padding:10px;max-height:420px;overflow:auto;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
+.vctl{width:290px;border-right:1px solid var(--line);padding:12px;overflow:auto;background:var(--panel)}
+.vctl h4{margin:12px 0 6px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.vctl select,.vctl input[type=range]{width:100%}
+.vwrap{flex:1;position:relative;min-width:0}
+#gl{width:100%;height:100%;display:block}
+#vstatus{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--muted);background:#0009;padding:2px 8px;border-radius:4px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+.modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
+.modal.show{display:flex}
+.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;width:min(820px,94vw);max-height:88vh;overflow:auto;padding:18px}
+.fb-item{padding:4px 8px;cursor:pointer;border-radius:4px;display:flex;justify-content:space-between}
+.fb-item:hover{background:var(--panel2)}
+#matrix{image-rendering:pixelated;border:1px solid var(--line);cursor:crosshair;max-width:100%}
+.steps span{display:inline-block;font-size:11px;padding:1px 7px;margin:2px;border-radius:9px;background:#1d3a2a;color:#9fe0bc}
+.badge{font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--line)}
+.badge.done{color:var(--ok);border-color:#285f45}.badge.failed,.badge.interrupted{color:var(--bad);border-color:#6a2b31}
+.badge.running{color:var(--accent);border-color:#2b4c78}.badge.queued{color:var(--warn)}
+iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border-radius:6px;background:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>dmriplat</h1><span class="ver" id="ver"></span><span class="ver" id="wsp"></span>
+  <div class="pills" id="models"></div>
+  <button class="b" id="quitBtn" title="stop the dmriplat server" style="margin-left:10px">Quit</button>
+</header>
+<main>
+  <aside>
+    <div class="head"><b>Subjects</b><button class="b" id="addSubj">+ Add</button></div>
+    <div id="subjects"></div>
+  </aside>
+  <section id="content">
+    <nav id="tabs">
+      <button data-t="overview" class="act">Overview</button>
+      <button data-t="run">Run pipeline</button>
+      <button data-t="jobs">Jobs</button>
+      <button data-t="viewer">Viewer</button>
+      <button data-t="bundles">Bundles</button>
+      <button data-t="connectome">Connectome</button>
+      <button data-t="qa">QA report</button>
+      <button data-t="group">Group</button>
+      <button data-t="models">Models</button>
+    </nav>
+    <div class="tab act" id="tab-overview"></div>
+    <div class="tab" id="tab-run"></div>
+    <div class="tab" id="tab-jobs"></div>
+    <div class="tab" id="tab-viewer">
+      <div class="vctl">
+        <h4>Image</h4>
+        <select id="vBase"></select>
+        <div class="row"><select id="vCmap"><option>gray</option><option>viridis</option><option>plasma</option><option>hot</option><option>winter</option></select></div>
+        <h4>Overlay</h4>
+        <select id="vOver"><option value="">none</option></select>
+        <select id="vBundle" style="display:none"></select>
+        <label class="muted">opacity <input type="range" id="vOp" min="0" max="1" step="0.05" value="0.55"></label>
+        <h4>Streamlines</h4>
+        <select id="vTract"><option value="">none</option></select>
+        <label class="muted">shown <select id="vTn"><option>5000</option><option selected>10000</option><option>20000</option><option>50000</option></select> streamlines</label>
+        <h4>Connectome (3D)</h4>
+        <select id="vConn"><option value="">none</option></select>
+        <label class="muted">edges shown <input type="range" id="vDens" min="0.005" max="0.08" step="0.005" value="0.02"></label>
+        <h4>View</h4>
+        <div class="row">
+          <button class="b" data-sl="0">Axial</button><button class="b" data-sl="1">Coronal</button>
+          <button class="b" data-sl="2">Sagittal</button><button class="b" data-sl="3">Multi</button><button class="b" data-sl="4">3D</button><button class="b" id="vClip" title="cut the 3D volume open to see tracts">Clip 3D</button>
+        </div>
+        <p class="muted" style="font-size:12px">Click to move the crosshair; scroll changes slice; right-drag adjusts contrast; drag in 3D rotates.</p>
+      </div>
+      <div class="vwrap"><canvas id="gl"></canvas><div id="vstatus"></div></div>
+    </div>
+    <div class="tab" id="tab-bundles"></div>
+    <div class="tab" id="tab-connectome"></div>
+    <div class="tab" id="tab-qa"></div>
+    <div class="tab" id="tab-group"></div>
+    <div class="tab" id="tab-models"></div>
+  </section>
+</main>
+
+<div class="modal" id="mSubj"><div class="box">
+  <h3 style="margin-top:0">Add subject</h3>
+  <p class="muted">Pick a folder to fill the fields automatically (any layout — BIDS not required), or choose each file.</p>
+  <div class="field"><span>Subject ID</span><input type="text" id="fId" placeholder="e.g. sub-01"><span></span></div>
+  <div class="field"><span>Folder (auto-detect)</span><input type="text" id="fFolder"><button class="b" data-browse="fFolder" data-dir="1">Browse…</button></div>
+  <div class="row"><button class="b" id="detect">Auto-detect files</button></div>
+  <div class="field"><span>Diffusion series *</span><input type="text" id="fDwi"><button class="b" data-browse="fDwi">…</button></div>
+  <div class="field"><span>Reverse-PE b0</span><input type="text" id="fRev"><button class="b" data-browse="fRev">…</button></div>
+  <div class="field"><span>T1-weighted</span><input type="text" id="fT1"><button class="b" data-browse="fT1">…</button></div>
+  <div class="field"><span>B0 field map</span><input type="text" id="fFm" placeholder="BIDS *_phasediff / *_phase1 / *_fieldmap (if no reverse-PE b0)"><button class="b" data-browse="fFm">…</button></div>
+  <div class="field"><span>Field-map magnitude</span><input type="text" id="fFmm" placeholder="found beside the field map if empty"><button class="b" data-browse="fFmm">…</button></div>
+  <div class="field"><span>FreeSurfer folder</span><input type="text" id="fFs" placeholder="optional: recon-all / FastSurfer subject folder (surf/lh.white, lh.pial, lh.sphere.reg)"><button class="b" data-browse="fFs">…</button></div>
+  <details><summary class="muted">Optional: gradients, sidecar, acquisition, output folder</summary>
+    <div class="field"><span>.bval</span><input type="text" id="fBval"><button class="b" data-browse="fBval">…</button></div>
+    <div class="field"><span>.bvec</span><input type="text" id="fBvec"><button class="b" data-browse="fBvec">…</button></div>
+    <div class="field"><span>sidecar .json</span><input type="text" id="fJson"><button class="b" data-browse="fJson">…</button></div>
+    <div class="field"><span>PE direction</span><input type="text" id="fPe" placeholder="e.g. j- (only if no sidecar)"><span></span></div>
+    <div class="field"><span>Readout time (s)</span><input type="text" id="fRo"><span></span></div>
+    <div class="field"><span>Reverse-PE direction</span><input type="text" id="fRpe" placeholder="override its sidecar, e.g. j (only if wrong)"><span></span></div>
+    <div class="field"><span>Output folder</span><input type="text" id="fOut" placeholder="default: workspace/subjects/ID"><button class="b" data-browse="fOut" data-dir="1">…</button></div>
+  </details>
+  <details id="fetchBox"><summary class="muted">Or download open data (OpenNeuro, Fiber Data Hub)</summary>
+    <div class="field"><span>Source</span><select id="fxSrc"><option value="openneuro">OpenNeuro (raw BIDS)</option><option value="fdh">Fiber Data Hub (brain.labsolver.org, preprocessed)</option></select><span></span></div>
+    <div class="field"><span>Dataset</span><input type="text" id="fxDs" placeholder="e.g. ds002790 (Fiber Data Hub: also hcp-ya, camcan…)"><span></span></div>
+    <div class="field"><span>Subjects</span><input type="text" id="fxSub" placeholder="comma list, e.g. 0001,0002 (required for OpenNeuro)"><span></span></div>
+    <div class="row"><button class="b" id="fxGo">Download and add</button> <span class="muted" id="fxMsg"></span></div>
+    <pre id="fxLog" class="muted" style="max-height:140px;overflow:auto;font-size:11px;white-space:pre-wrap"></pre>
+  </details>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="b" data-close>Cancel</button><button class="b primary" id="saveSubj">Save</button></div>
+  <div id="subjErr" class="bad"></div>
+</div></div>
+
+<div class="modal" id="mBrowse"><div class="box">
+  <div class="row"><input type="text" id="bPath" style="flex:1"><button class="b" id="bUp">Up</button><button class="b" id="bGo">Go</button></div>
+  <div id="bList" style="max-height:55vh;overflow:auto;margin:8px 0"></div>
+  <div class="row" style="justify-content:flex-end"><button class="b" data-close>Cancel</button><button class="b primary" id="bPick">Use this folder</button></div>
+</div></div>
+
+<script src="/static/niivue.umd.js"></script>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const api = async (p, o) => { const r = await fetch(p, o); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
+const post = (p, b) => api(p, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fileUrl = p => '/files' + p.split('/').map(encodeURIComponent).join('/');
+let WS = {subjects: {}, jobs: {}}, SEL = null, RES = null, nv = null, PARC = null;
+
+// ------------------------------------------------------------------ tabs
+$$('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+function showTab(t) {
+  $$('#tabs button').forEach(x => x.classList.toggle('act', x.dataset.t === t));
+  $$('.tab').forEach(x => x.classList.toggle('act', x.id === 'tab-' + t));
+  ({overview: renderOverview, run: renderRun, jobs: renderJobs, viewer: initViewer, bundles: renderBundles,
+    connectome: renderConnectome, qa: renderQA, group: renderGroup, models: renderModels})[t]?.();
+}
+
+// ------------------------------------------------------------------ status & subjects
+async function refreshStatus() {
+  const s = await api('/api/status');
+  $('#ver').textContent = 'v' + s.version; $('#wsp').textContent = 'workspace: ' + s.workspace;
+  $('#models').innerHTML = `<span class="pill ${/GPU/.test(s.device || '') ? 'on' : ''}" title="compute device for the heavy steps">${esc(s.device || 'CPU')}</span>` +
+    `<span class="pill" title="queued subjects run this many at a time, each with this many CPU cores">${esc(String(s.parallel_jobs || 1))} jobs × ${esc(String(s.threads_per_job || s.cpus || 1))} cores</span>` +
+    Object.entries(s.models).map(([k, v]) => `<span class="pill ${v ? 'on' : ''}" title="${k}">${k}${v ? ' ✓' : ''}</span>`).join('');
+  return s;
+}
+async function refreshSubjects() {
+  WS = await api('/api/workspace');
+  const jobs = Object.values(WS.jobs);
+  $('#subjects').innerHTML = Object.values(WS.subjects).map(s => {
+    const js = jobs.filter(j => j.subject === s.id).sort((a, b) => b.created - a.created)[0];
+    const st = js ? js.status : (s.last_run || s.processed ? 'done' : 'new');
+    return `<div class="subj ${s.id === SEL ? 'sel' : ''}" data-id="${esc(s.id)}"><div>${esc(s.id)}</div><div class="st">${st}${s.t1 ? ' · T1' : ''}${s.reverse ? ' · rev-PE' : ''}</div></div>`;
+  }).join('') || '<p class="muted" style="padding:12px">No subjects yet — click “+ Add”.</p>';
+  $$('.subj').forEach(e => e.onclick = () => selectSubject(e.dataset.id));
+}
+async function selectSubject(id) {
+  SEL = id; RES = null; await refreshSubjects();
+  try { RES = await api(`/api/subjects/${encodeURIComponent(id)}/results`); } catch (e) { RES = null; }
+  const t = $('#tabs button.act').dataset.t; showTab(t);
+}
+function needSubject(el) { if (!SEL) { el.innerHTML = '<p class="muted">Select or add a subject on the left.</p>'; return true; } return false; }
+
+// ------------------------------------------------------------------ overview
+function renderOverview() {
+  const el = $('#tab-overview'); if (needSubject(el)) return;
+  const s = WS.subjects[SEL], r = RES || {};
+  const inputs = ['dwi', 'reverse', 't1', 'bval', 'bvec', 'json', 'pe_dir', 'readout_time'].filter(k => s[k])
+    .map(k => `<tr><th>${k}</th><td>${esc(s[k])}</td></tr>`).join('');
+  const tim = r.timings ? Object.entries(r.timings).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v} s</td></tr>`).join('') : '';
+  const find = (r.import_report || []).filter(f => f.level !== 'info').map(f => `<li class="${f.level === 'error' ? 'bad' : 'warn'}">${esc(f.message)}</li>`).join('');
+  const have = r.exists ? [['preprocessing', Object.keys(r.volumes || {}).length], ['tractograms', Object.keys(r.tractograms || {}).length],
+    ['TractSeg', Object.keys(r.tractseg || {}).length], ['AutoTrack', Object.keys(r.autotrack || {}).length],
+    ['connectome', r.connectome ? r.connectome.atlases.length : 0], ['QA report', r.qa_report ? 1 : 0]] : [];
+  el.innerHTML = `<div class="grid2">
+    <div class="card"><h3>${esc(SEL)}</h3><table>${inputs}</table>
+      <div class="row" style="margin-top:10px"><button class="b primary" onclick="showTab('run')">Run pipeline…</button>
+      <button class="b" onclick="editSubject()">Edit…</button>
+      <button class="b" onclick="delSubject()">Remove from workspace</button></div></div>
+    <div class="card"><h3>Outputs</h3>${r.exists ? `<p class="muted">${esc(r.out)}</p><table>${have.map(([k, n]) => `<tr><td>${k}</td><td class="${n ? 'ok' : 'muted'}">${n ? '✓ ' + n : '—'}</td></tr>`).join('')}</table>
+      ${r.total_minutes ? `<p class="muted">Total ${r.total_minutes} min</p>` : ''}` : '<p class="muted">Not processed yet.</p>'}</div>
+    ${tim ? `<div class="card"><h3>Timings</h3><table>${tim}</table></div>` : ''}
+    ${find ? `<div class="card"><h3>Import findings</h3><ul>${find}</ul></div>` : ''}
+    ${r.micro ? microCard(r.micro) : ''}
+  </div>`;
+}
+function microCard(m) {
+  const fmt = (k, v) => v == null ? '—' : (/MD|AD|RD/.test(k) ? (v * 1000).toFixed(3) + ' µm²/ms' : (+v).toFixed(3));
+  const rows = Object.entries(m.maps || {}).map(([k, v]) => `<tr><td>${esc(k.replace('_', ' '))}</td><td>${fmt(k, v.WM_median)}</td><td>${fmt(k, v.low_FA_tissue_median)}</td></tr>`).join('');
+  const sk = Object.entries((m.plan || {}).skipped || {}).map(([k, v]) => `<li class="muted">${esc(k.toUpperCase())}: ${esc(v)}</li>`).join('');
+  const fw = ((m.plan || {}).run || {}).fwdti;
+  return `<div class="card"><h3>Microstructure (shells ${esc((m.plan || {}).shells || [])})</h3>
+    <table><tr><th>map</th><th>white matter</th><th>low-FA tissue</th></tr>${rows}</table>
+    ${fw ? `<p class="muted">free water: ${esc(fw.method)}</p>` : ''}${sk ? `<ul>${sk}</ul>` : ''}
+    <p class="muted">Medians; white matter = FA > 0.4, low-FA tissue = FA < 0.2 and MD < 1.1 µm²/ms. Maps are in the Viewer.</p></div>`;
+}
+function editSubject() {
+  const s = WS.subjects[SEL] || {};
+  const map = {fId: 'id', fDwi: 'dwi', fRev: 'reverse', fT1: 't1', fFm: 'fieldmap', fFmm: 'fieldmap_magnitude', fFs: 'freesurfer', fBval: 'bval', fBvec: 'bvec', fJson: 'json', fPe: 'pe_dir', fRo: 'readout_time', fRpe: 'reverse_pe', fOut: 'out'};
+  $$('#mSubj input').forEach(i => i.value = '');
+  Object.entries(map).forEach(([f, k]) => { $('#' + f).value = s[k] || ''; });
+  $('#mSubj details').open = true; $('#subjErr').textContent = ''; $('#mSubj').classList.add('show');
+}
+async function delSubject() { if (!confirm('Remove ' + SEL + ' from the workspace? (files are kept)')) return; await post(`/api/subjects/${SEL}/delete`); SEL = null; refreshSubjects(); showTab('overview'); }
+
+// ------------------------------------------------------------------ run
+const OPTS = [
+  ['Preprocessing', [['denoise', 'MP-PCA denoising', true], ['degibbs_auto', 'Gibbs ringing removal (auto: off if partial Fourier)', true],
+    ['bias', 'Bias-field correction (N4)', true], ['fix_gradients', 'Fix gradient table if a flip/swap is detected', false],
+    ['use_gpu', 'Use the GPU when available (Apple Metal / NVIDIA)', true]]],
+  ['Microstructure', [['micro_dti', 'DTI (FA, MD, AD, RD)', true], ['micro_dki', 'DKI — kurtosis (multi-shell)', true],
+    ['micro_fwdti', 'Free-water DTI (single-shell: experimental)', true], ['micro_noddi', 'NODDI (multi-shell)', true]]],
+  ['Fibre orientations', [['csd', 'Multi-tissue CSD (2 tissues for single-shell data)', true], ['gqi', 'GQI (QA)', true]]],
+  ['Tractography & bundles', [['track_on', 'Deterministic whole-brain tracking', true], ['tractseg', 'TractSeg 72 bundles', false], ['autotrack', 'AutoTrack bundles (atlas)', false], ['tractometry', 'Tract profiles along the bundles (all microstructure maps)', false],
+    ['markov', 'Markov tractography: exact bundle densities and profiles, no streamline sampling (after MPAT; needs TractSeg or AutoTrack)', false]]],
+  ['Connectome', [['connectome', 'Structural connectome (probabilistic ACT + SIFT2; uses T1 if given)', false],
+    ['t1_guided', "Place functional atlases (Schaefer…) on the subject's own anatomical regions from the T1 (BrainChop, no FreeSurfer)", false],
+    ['surface_cortex', "Place Schaefer parcels with the subject's cortical surfaces (FreeSurfer folder if given, otherwise TopoFit when installed)", false],
+    ['markov_connectome', 'Also a Markov connectome for the first atlas (exact, seed-free; minutes, fastest with the Rust kernels)', false],
+    ['cerebellum', 'Cerebellum module (needs a T1): lobules and nuclei, functional atlases (MDTB, Buckner, Nettekoven), cerebellar tracts and cerebello-cerebral connectomes', false]]]];
+let RUNMODE = 'simple', MODULES = null, PRESETS = null;
+let WF = {name: 'my-workflow', steps: []};
+const ROLES = ['input', 'preprocessing', 'model', 'tractography', 'bundles', 'connectome', 'report'];
+async function loadWorkflowMeta() {
+  if (!MODULES) MODULES = await api('/api/workflow/modules');
+  PRESETS = await api('/api/workflow/presets');
+  if (!WF.steps.length) WF = JSON.parse(JSON.stringify(PRESETS['preset: standard']));
+}
+const modInfo = n => (MODULES || []).find(m => m.name === n);
+function moduleSelect(cur) {
+  return `<select class="wfMod">${ROLES.map(r => { const ms = (MODULES || []).filter(m => m.role === r && m.name !== 'import');
+    return ms.length ? `<optgroup label="${r}">${ms.map(m => `<option value="${esc(m.name)}" ${m.name === cur ? 'selected' : ''}>${esc(m.name)} — ${esc(m.title)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`;
+}
+function paramInput(i, k, p, v) {
+  const val = v === undefined ? p.default : v, id = `wf_${i}_${k}`, t = `title="${esc(p.help || '')}"`;
+  if (p.kind === 'bool') return `<label ${t}><input type="checkbox" id="${id}" data-i="${i}" data-k="${k}" data-kind="bool" ${val ? 'checked' : ''}>${esc(k)}</label>`;
+  if (p.choices && p.kind !== 'list') return `<label ${t}>${esc(k)} <select id="${id}" data-i="${i}" data-k="${k}" data-kind="${p.kind}">${p.choices.map(c => `<option ${String(c) === String(val) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
+  if (p.kind === 'list') return `<label ${t}>${esc(k)} <input type="text" id="${id}" data-i="${i}" data-k="${k}" data-kind="list" value="${esc((val || []).join(','))}" style="width:230px" placeholder="${esc((p.choices || []).join(','))}"></label>`;
+  if (p.kind === 'int' || p.kind === 'float') return `<label ${t}>${esc(k)} <input type="number" step="any" id="${id}" data-i="${i}" data-k="${k}" data-kind="${p.kind}" value="${esc(val)}" style="width:90px"></label>`;
+  return `<label ${t}>${esc(k)} <input type="text" id="${id}" data-i="${i}" data-k="${k}" data-kind="str" value="${esc(val)}" style="width:180px"></label>`;
+}
+function workflowHTML() {
+  const presetOpts = Object.keys(PRESETS || {}).map(k => `<option>${esc(k)}</option>`).join('');
+  const rows = WF.steps.map((st, i) => { const m = modInfo(st.module) || {params: {}, requires: []};
+    return `<tr class="${st.enabled === false ? 'muted' : ''}"><td>${i + 1}</td>
+      <td><input type="checkbox" class="wfOn" data-i="${i}" ${st.enabled === false ? '' : 'checked'} title="include this step"></td>
+      <td>${moduleSelect(st.module).replace('class="wfMod"', `class="wfMod" data-i="${i}"`)}
+        <div class="opts" style="margin-top:4px">${Object.entries(m.params).map(([k, p]) => paramInput(i, k, p, (st.params || {})[k])).join('')}</div>
+        <div class="muted" style="font-size:11px">needs ${esc((m.requires || []).join(', ').replace(/\|/g, ' or ') || '–')}</div></td>
+      <td style="white-space:nowrap"><button class="b wfUp" data-i="${i}" title="move up">↑</button><button class="b wfDn" data-i="${i}" title="move down">↓</button><button class="b wfDel" data-i="${i}" title="remove">✕</button></td></tr>`; }).join('');
+  return `<div class="card"><h3>Workflow (modules)</h3>
+    <p class="muted">Choose a module for each step and set its parameters. Data already preprocessed elsewhere: start from the "already-preprocessed" preset. Steps are checked against the first selected subject's files before running; re-running skips steps that have not changed.</p>
+    <div class="opts"><label>Start from <select id="wfPreset">${presetOpts}</select></label><button class="b" id="wfLoad">Load</button></div>
+    <table><tr><th>#</th><th></th><th>module and parameters</th><th></th></tr>${rows}</table>
+    <div class="opts" style="margin-top:6px">${moduleSelect('').replace('class="wfMod"', 'id="wfAdd"')}<button class="b" id="wfAddBtn">Add step</button>
+      <button class="b" id="wfCheck">Check</button>
+      <label>Name <input type="text" id="wfName" value="${esc(WF.name || 'my-workflow')}" style="width:160px"></label><button class="b" id="wfSave">Save</button></div>
+    <div id="wfMsg" class="muted" style="margin-top:6px"></div>
+    <div class="opts" style="margin-top:6px"><label><input type="checkbox" id="o_use_gpu" checked>Use the GPU when available</label></div></div>`;
+}
+function readWorkflowForm() {
+  $$('[data-k]').forEach(inp => { const i = +inp.dataset.i, k = inp.dataset.k, kind = inp.dataset.kind; const st = WF.steps[i]; if (!st) return;
+    st.params = st.params || {};
+    st.params[k] = kind === 'bool' ? inp.checked : kind === 'int' ? parseInt(inp.value) : kind === 'float' ? parseFloat(inp.value)
+      : kind === 'list' ? inp.value.split(',').map(x => x.trim()).filter(Boolean).map(x => isNaN(+x) ? x : +x) : inp.value; });
+  $$('.wfOn').forEach(c => { WF.steps[+c.dataset.i].enabled = c.checked; });
+  WF.name = $('#wfName')?.value || WF.name;
+}
+function bindWorkflow() {
+  const redraw = () => { $('#runBody').innerHTML = workflowHTML(); bindWorkflow(); };
+  $('#wfLoad').onclick = () => { WF = JSON.parse(JSON.stringify(PRESETS[$('#wfPreset').value])); redraw(); };
+  $$('.wfMod').forEach(s => s.onchange = () => { readWorkflowForm(); WF.steps[+s.dataset.i] = {module: s.value, params: {}}; redraw(); });
+  $$('.wfUp').forEach(b => b.onclick = () => { readWorkflowForm(); const i = +b.dataset.i; if (i > 0) [WF.steps[i - 1], WF.steps[i]] = [WF.steps[i], WF.steps[i - 1]]; redraw(); });
+  $$('.wfDn').forEach(b => b.onclick = () => { readWorkflowForm(); const i = +b.dataset.i; if (i < WF.steps.length - 1) [WF.steps[i + 1], WF.steps[i]] = [WF.steps[i], WF.steps[i + 1]]; redraw(); });
+  $$('.wfDel').forEach(b => b.onclick = () => { readWorkflowForm(); WF.steps.splice(+b.dataset.i, 1); redraw(); });
+  $('#wfAddBtn').onclick = () => { readWorkflowForm(); WF.steps.push({module: $('#wfAdd').value, params: {}}); redraw(); };
+  $('#wfCheck').onclick = async () => { readWorkflowForm(); const sub = $$('.rs:checked').map(x => x.value)[0];
+    const r = await post('/api/workflow/check', {workflow: WF, subject: sub});
+    $('#wfMsg').innerHTML = r.ok ? `<span class="good">OK${sub ? ' for ' + esc(sub) : ''}:</span> ${esc(r.modules.join(' → '))}`
+      : `<span class="bad">Problems${sub ? ' for ' + esc(sub) : ''}:</span><ul>${r.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; };
+  $('#wfSave').onclick = async () => { readWorkflowForm(); const r = await post('/api/workflow/save', {name: WF.name, workflow: WF});
+    $('#wfMsg').textContent = 'Saved: ' + r.saved; PRESETS = await api('/api/workflow/presets'); };
+}
+const ADV_CACHE = {};
+async function showAdvice() {
+  const el = $('#adviceBody'); if (!el) return;
+  const sid = $$('.rs:checked').map(x => x.value)[0];
+  if (!sid) { el.innerHTML = 'Select a subject to see what its acquisition supports.'; return; }
+  el.textContent = 'Reading the gradient table…';
+  let a = ADV_CACHE[sid];
+  try { a = a || (ADV_CACHE[sid] = await api(`/api/subjects/${encodeURIComponent(sid)}/advice`)); }
+  catch (e) { el.textContent = 'Advice unavailable: ' + e.message; return; }
+  if (!a || !a.items) { el.textContent = 'Advice unavailable' + (a && a.error ? ': ' + a.error : '.'); return; }
+  const col = {recommended: 'var(--ok)', possible: 'var(--accent)', caution: 'var(--warn)', 'not possible': 'var(--muted)', tip: 'var(--muted)'};
+  const shells = a.shells.map(s => `b=${s.b}: ${s.directions} dir.`).join(' · ');
+  el.innerHTML = `<div style="color:var(--text)"><b>${esc(a.label)}</b> — ${esc(a.summary)}</div>
+    <div class="muted" style="margin:4px 0 8px;font-size:12px">${esc(sid)}: ${a.b0} b0 · ${esc(shells)}</div>
+    <table><tbody>${a.items.map(it => `<tr><td style="white-space:nowrap;color:${col[it.level]};font-size:12px;text-transform:uppercase">${esc(it.level)}</td><td style="white-space:nowrap">${esc(it.topic)}</td><td class="muted">${esc(it.text)}</td></tr>`).join('')}</tbody></table>
+    ${a.next_acquisition.length ? `<div class="muted" style="margin-top:8px;font-size:12px"><b>Next acquisition:</b> ${a.next_acquisition.map(esc).join(' ')}</div>` : ''}
+    <div style="margin-top:10px"><button class="b primary" id="applyAdv" ${RUNMODE !== 'simple' ? 'disabled title="switch to Simple options"' : ''}>Apply recommended options</button>
+    <span class="muted" id="applyMsg" style="margin-left:8px;font-size:12px"></span></div>`;
+  $('#applyAdv').onclick = () => {
+    let n = 0;
+    for (const [k, v] of Object.entries(a.recommended)) { const c = $('#o_' + k); if (c && c.type === 'checkbox' && c.checked !== v) { c.checked = v; n++; } }
+    $('#applyMsg').textContent = n ? `${n} option(s) changed to suit this acquisition. Review below, then queue.` : 'The options already match this acquisition.';
+  };
+}
+async function renderRun() {
+  const el = $('#tab-run');
+  const subs = Object.values(WS.subjects);
+  if (!subs.length) { el.innerHTML = '<p class="muted">Add a subject first.</p>'; return; }
+  el.innerHTML = `<div class="card"><h3>Subjects</h3><div class="opts">${subs.map(s => `<label><input type="checkbox" class="rs" value="${esc(s.id)}" ${s.id === SEL ? 'checked' : ''}>${esc(s.id)} ${s.t1 ? '<span class="muted">(T1)</span>' : ''}${s.fieldmap ? ' <span class="muted">(field map)</span>' : ''}</label>`).join('')}</div></div>
+  <div class="card" id="adviceCard"><h3>Advice for this data</h3><div id="adviceBody" class="muted">Select a subject to see what its acquisition supports.</div></div>
+  <div class="card"><div class="opts"><label><input type="radio" name="rmode" value="simple" ${RUNMODE === 'simple' ? 'checked' : ''}>Simple options</label>
+    <label><input type="radio" name="rmode" value="workflow" ${RUNMODE === 'workflow' ? 'checked' : ''}>Workflow (choose modules)</label></div></div>
+  <div id="runBody"></div>
+  <button class="b primary" id="runBtn">Queue jobs</button> <span id="runMsg" class="muted"></span>`;
+  $$('input[name=rmode]').forEach(r => r.onchange = () => { RUNMODE = r.value; renderRun(); });
+  $$('.rs').forEach(c => c.onchange = showAdvice);
+  showAdvice();
+  if (RUNMODE === 'workflow') {
+    await loadWorkflowMeta();
+    $('#runBody').innerHTML = workflowHTML(); bindWorkflow();
+  } else {
+    $('#runBody').innerHTML = `${OPTS.map(([g, items]) => `<div class="card"><h3>${g}</h3><div class="opts">${items.map(([k, l, d]) => `<label><input type="checkbox" id="o_${k}" ${d ? 'checked' : ''}>${l}</label>`).join('')}</div></div>`).join('')}
+  <div class="card"><h3>Parameters</h3><div class="opts">
+    <label>Eddy model <select id="o_ec"><option>linear</option><option>quadratic</option></select></label>
+    <label>Eddy iterations <input type="number" id="o_eit" value="5" min="1" max="10" style="width:70px"></label>
+    <label>Whole-brain streamlines <input type="number" id="o_track" value="50000" step="10000" style="width:110px"></label>
+    <label>Connectome parcellations <input type="text" id="o_atl" value="schaefer-100-7,schaefer-400-7" style="width:260px" title="comma-separated: dk-t1 (the subject\'s own Desikan-Killiany from the T1, BrainChop; needs a T1), schaefer-N-7 / schaefer-N-17 (N = 100…1000), brainnetome, hcp-mmp, hcpex, dkt, julich, brodmann, cerebra"></label>
+    <label>Connectome streamlines <input type="number" id="o_cstr" value="100000" step="50000" style="width:110px"></label>
+    <label>AutoTrack bundles <input type="text" id="o_att" placeholder="default set" style="width:220px"></label>
+  </div></div>`;
+  }
+  $('#runBtn').onclick = async () => {
+    const ids = $$('.rs:checked').map(x => x.value); if (!ids.length) return;
+    let options;
+    if (RUNMODE === 'workflow') {
+      readWorkflowForm();
+      options = {workflow: WF, device: $('#o_use_gpu')?.checked ? 'auto' : 'cpu'};
+    } else {
+      const c = k => $('#o_' + k)?.checked;
+      options = {denoise: c('denoise'), degibbs: c('degibbs_auto') ? 'auto' : 'off', bias: c('bias'), fix_gradients: c('fix_gradients'),
+      device: c('use_gpu') ? 'auto' : 'cpu',
+      csd: c('csd') || c('connectome') || c('markov') || c('cerebellum'), gqi: c('gqi'), track: c('track_on') ? +$('#o_track').value : 0, tractseg: c('tractseg'),
+      autotrack: c('autotrack'), tractometry: c('tractometry'), markov: c('markov'), markov_connectome: c('markov_connectome'), autotrack_tracts: $('#o_att').value, connectome: c('connectome'), surface_cortex: c('surface_cortex'), t1_guided: c('t1_guided'), cerebellum: c('cerebellum'),
+      micro_dti: c('micro_dti'), micro_dki: c('micro_dki'), micro_fwdti: c('micro_fwdti'), micro_noddi: c('micro_noddi'),
+      connectome_atlases: $('#o_atl').value, connectome_streamlines: +$('#o_cstr').value, ec_model: $('#o_ec').value, eddy_iterations: +$('#o_eit').value};
+    }
+    const r = await post('/api/jobs', {subjects: ids, options});
+    $('#runMsg').textContent = `${r.length} job(s) queued.`; refreshSubjects(); setTimeout(() => showTab('jobs'), 400);
+  };
+}
+
+async function pollFetch() {
+  const r = await api('/api/fetch');
+  $('#fxLog').textContent = (r.log || []).join('\n'); $('#fxLog').scrollTop = 1e9;
+  if (r.running) { $('#fxMsg').textContent = 'downloading…'; setTimeout(pollFetch, 1500); return; }
+  $('#fxMsg').innerHTML = r.ok ? `<span class="good">added ${r.added.length} subject(s)</span>` : (r.log && r.log.length ? '<span class="bad">failed</span>' : '');
+  if (r.ok) refreshSubjects();
+}
+document.addEventListener('click', async e => {
+  if (e.target.id !== 'fxGo') return;
+  const body = {source: $('#fxSrc').value, dataset: $('#fxDs').value.trim(), subjects: $('#fxSub').value};
+  if (!body.dataset) { $('#fxMsg').textContent = 'enter a dataset'; return; }
+  try { await post('/api/fetch', body); pollFetch(); } catch (err) { $('#fxMsg').textContent = err.message; }
+});
+
+// ------------------------------------------------------------------ jobs
+let logTimer = null, logJob = null, logOff = 0;
+function hintFor(line) {
+  if (/different axes|phase-encod.*sidecar/i.test(line)) return 'Hint: a sidecar has the wrong phase-encoding direction — Overview → Edit… → set "Reverse-PE direction" (or "PE direction"), then run again.';
+  if (/readout/i.test(line)) return 'Hint: set the readout time in Overview → Edit….';
+  if (/bval|bvec|gradient/i.test(line)) return 'Hint: check the gradient files (Overview → Edit…).';
+  return 'See the log for details.';
+}
+async function renderJobs() {
+  const el = $('#tab-jobs');
+  const jobs = await api('/api/jobs');
+  el.innerHTML = `<div class="card"><h3>Jobs</h3><table><tr><th>subject</th><th>status</th><th>progress</th><th>started</th><th></th></tr>${jobs.map(j => `<tr>
+    <td>${esc(j.subject)}</td><td><span class="badge ${j.status}">${j.status}</span></td>
+    <td class="steps">${(j.steps || []).slice(-6).map(s => `<span>${esc(s)}</span>`).join('')}<div class="muted" style="font-size:11px">${esc(j.last_line || '')}</div>${j.status === 'failed' ? `<div class="bad" style="font-size:11px">${esc(hintFor(j.last_line || ''))}</div>` : ''}</td>
+    <td class="muted">${j.started ? new Date(j.started * 1000).toLocaleString() : ''}</td>
+    <td><button class="b" onclick="showLog('${j.id}')">Log</button>${['queued', 'running'].includes(j.status) ? ` <button class="b" onclick="cancelJob('${j.id}')">Cancel</button>` : ''}</td></tr>`).join('')}</table></div>
+    <div class="card"><h3>Log <span class="muted" id="logName"></span></h3><pre class="log" id="log">Select a job.</pre></div>`;
+  if (logJob) showLog(logJob, true);
+  clearTimeout(logTimer);
+  if (jobs.some(j => ['queued', 'running'].includes(j.status)) && $('#tab-jobs').classList.contains('act')) logTimer = setTimeout(() => { renderJobs(); refreshSubjects(); }, 3000);
+}
+async function showLog(id, keep) {
+  if (!keep || id !== logJob) { logJob = id; logOff = 0; $('#log').textContent = ''; }
+  const r = await api(`/api/jobs/${id}/log?offset=${logOff}`);
+  const pre = $('#log'); if (!pre) return;
+  pre.textContent += r.text; logOff = r.offset; pre.scrollTop = pre.scrollHeight; $('#logName').textContent = id;
+}
+async function cancelJob(id) { await post(`/api/jobs/${id}/cancel`); renderJobs(); }
+
+// ------------------------------------------------------------------ viewer
+async function initViewer() {
+  if (!window.niivue) { $('#vstatus').textContent = 'NiiVue could not be loaded.'; return; }
+  if (!nv) {
+    nv = new niivue.Niivue({backColor: [0.06, 0.07, 0.09, 1], show3Dcrosshair: true, isColorbar: false, loadingText: '', meshXRay: 0.6, clipPlaneColor: [0, 0, 0, 0]});
+    await nv.attachTo('gl');
+    let locT = null;
+    nv.onLocationChange = d => {
+      $('#vstatus').textContent = d.string;
+      if (PARC && $('#vOver').value.startsWith('parc:')) {
+        clearTimeout(locT);
+        locT = setTimeout(async () => {
+          const m = d.mm; const r = await api(`/api/label_at?path=${encodeURIComponent(PARC.path)}&x=${m[0]}&y=${m[1]}&z=${m[2]}`);
+          if (r.label) $('#vstatus').textContent = d.string + '  —  ' + (PARC.names[r.label] || r.label);
+        }, 120);
+      }
+    };
+    $$('[data-sl]').forEach(b => b.onclick = () => nv.setSliceType(+b.dataset.sl));
+    $('#vBase').onchange = loadBase; $('#vCmap').onchange = () => { if (nv.volumes[0]) { nv.volumes[0].colormap = $('#vCmap').value; nv.updateGLVolume(); } };
+    $('#vOver').onchange = loadOverlay; $('#vBundle').onchange = loadOverlay;
+    $('#vOp').oninput = () => { if (nv.volumes[1]) { nv.volumes[1].opacity = +$('#vOp').value; nv.updateGLVolume(); } };
+    $('#vClip').onclick = () => { const on = $('#vClip').classList.toggle('on'); nv.setClipPlane(on ? [0, 270, 0] : [2, 0, 90]); };
+    $('#vTract').onchange = loadTract; $('#vTn').onchange = loadTract; $('#vConn').onchange = loadConn; $('#vDens').onchange = loadConn;
+  }
+  if (!SEL || !RES || !RES.exists) { $('#vstatus').textContent = 'Select a processed subject.'; return; }
+  const v = RES.volumes || {};
+  const keyOf = $('#vBase').dataset.subject;
+  if (keyOf === SEL) return;
+  $('#vBase').dataset.subject = SEL;
+  $('#vBase').innerHTML = Object.keys(v).map(k => `<option value="${esc(v[k])}">${esc(k)}</option>`).join('');
+  const fa = Object.keys(v).find(k => k === 'FA'); if (fa) $('#vBase').value = v[fa];
+  const ov = [['', 'none']];
+  Object.entries(RES.parcellations || {}).forEach(([k, p]) => ov.push(['parc:' + k + '|' + p, 'parcellation: ' + k]));
+  Object.entries(RES.tractseg || {}).forEach(([k, t]) => ov.push(['ts:' + t.dir, 'TractSeg bundle (' + k + ')']));
+  if (v['CSD tissues (RGB)']) ov.push(['rgb:' + v['CSD tissues (RGB)'], 'CSD tissues (RGB)']);
+  if (v['colour FA']) ov.push(['rgb:' + v['colour FA'], 'colour FA']);
+  $('#vOver').innerHTML = ov.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join('');
+  const tr = [['', 'none']];
+  Object.entries(RES.tractograms || {}).forEach(([k, p]) => tr.push([p, k]));
+  Object.entries(RES.autotrack || {}).forEach(([k, a]) => a.bundles.forEach(p => tr.push([p, 'AutoTrack ' + k + ': ' + p.split('/').pop()])));
+  $('#vTract').innerHTML = tr.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join('');
+  $('#vConn').innerHTML = '<option value="">none</option>' + (RES.connectome ? RES.connectome.atlases.map(a => `<option>${esc(a)}</option>`).join('') : '');
+  await loadBase();
+}
+async function loadBase() {
+  const url = $('#vBase').value; if (!url) return;
+  $('#vstatus').textContent = 'loading…';
+  let u = fileUrl(url);
+  if (/colourFA|tissue_rgb/.test(url)) u = (await api('/api/rgb?path=' + encodeURIComponent(url))).url;
+  await nv.loadVolumes([{url: u, colormap: $('#vCmap').value}]);
+  nv.setSliceType(nv.sliceTypeMultiplanar);
+  $('#vstatus').textContent = url.split('/').pop();
+  if ($('#vOver').value) loadOverlay();
+}
+async function loadOverlay() {
+  while (nv.volumes.length > 1) nv.removeVolume(nv.volumes[nv.volumes.length - 1]);
+  const v = $('#vOver').value; $('#vBundle').style.display = v.startsWith('ts:') ? '' : 'none';
+  if (!v.startsWith('parc:')) PARC = null;
+  if (!v) { nv.updateGLVolume(); return; }
+  const op = +$('#vOp').value;
+  if (v.startsWith('parc:')) {
+    const [name, path] = v.slice(5).split('|');
+    // drawn as an RGBA image (node colours, transparent background): label colour tables did not
+    // render the background transparently under software WebGL
+    const r = await api('/api/labelrgba?path=' + encodeURIComponent(path));
+    await nv.addVolumeFromUrl({url: r.url, opacity: op});
+    PARC = {name, path, names: (await api(`/api/subjects/${SEL}/lut/${encodeURIComponent(name)}`)).labels};
+  } else if (v.startsWith('ts:')) {
+    const dir = v.slice(3);
+    if (!$('#vBundle').options.length || $('#vBundle').dataset.dir !== dir) {
+      const names = Object.keys((Object.values(RES.tractseg).find(t => t.dir === dir) || {}).report?.bundle_volumes_ml || {});
+      $('#vBundle').innerHTML = names.map(n => `<option>${esc(n)}</option>`).join(''); $('#vBundle').dataset.dir = dir;
+      if (names.includes('CST_left')) $('#vBundle').value = 'CST_left';
+    }
+    await nv.addVolumeFromUrl({url: fileUrl(dir + '/' + $('#vBundle').value + '.nii.gz'), colormap: 'red', opacity: op, cal_min: 0.5, cal_max: 1});
+  } else if (v.startsWith('rgb:')) {
+    const r = await api('/api/rgb?path=' + encodeURIComponent(v.slice(4)));
+    await nv.addVolumeFromUrl({url: r.url, opacity: op});
+  }
+}
+async function loadTract() {
+  nv.meshes.slice().forEach(m => nv.removeMesh(m));
+  const p = $('#vTract').value; if (!p) { nv.drawScene(); return; }
+  $('#vstatus').textContent = 'loading streamlines…';
+  const sub = await api(`/api/tck?path=${encodeURIComponent(p)}&n=${$('#vTn').value}`);
+  await nv.loadMeshes([{url: sub.url, rgba255: [255, 255, 255, 255]}]);
+  try { nv.setMeshProperty(nv.meshes[0].id, 'fiberColor', 'Local'); } catch (e) {}
+  $('#vstatus').textContent = p.split('/').pop() + ` — ${sub.shown} random streamlines; best seen in 3D`;
+}
+async function loadConn() {
+  const a = $('#vConn').value;
+  nv.meshes.filter(m => m.type === 1 || m.nodes).forEach(m => nv.removeMesh(m));
+  if (!a) { nv.drawScene(); return; }
+  const j = await api(`/api/subjects/${SEL}/connectome3d/${encodeURIComponent(a)}?density=${$('#vDens').value}`);
+  await nv.loadConnectome(j); nv.setSliceType(nv.sliceTypeRender);
+  $('#vstatus').textContent = j.name + ' — node colour: subcortex / cortex / cerebellum';
+}
+
+// ------------------------------------------------------------------ bundles
+function renderBundles() {
+  const el = $('#tab-bundles'); if (needSubject(el)) return;
+  const ts = (RES && RES.tractseg) || {}, at = (RES && RES.autotrack) || {};
+  const tsk = Object.keys(ts);
+  let html = '';
+  if (tsk.length) {
+    const names = Object.keys(ts[tsk[0]].report.bundle_volumes_ml);
+    html += `<div class="card"><h3>TractSeg bundle volumes (ml)</h3><div style="max-height:60vh;overflow:auto"><table><tr><th>bundle</th>${tsk.map(k => `<th>${esc(k)}</th>`).join('')}</tr>
+      ${names.map(n => `<tr><td>${esc(n)}</td>${tsk.map(k => `<td>${ts[k].report.bundle_volumes_ml[n]}</td>`).join('')}</tr>`).join('')}</table></div>
+      <p class="muted">Registration FA↔template: ${tsk.map(k => esc(k) + ' ' + ts[k].report.registration.fa_template_correlation).join(', ')}. Open bundles in the Viewer (Overlay → TractSeg bundle).</p></div>`;
+  }
+  Object.entries(at).forEach(([k, a]) => {
+    const b = a.summary.bundles;
+    html += `<div class="card"><h3>AutoTrack (${esc(k)})</h3><table><tr><th>bundle</th><th>streamlines</th><th>tolerance</th><th>length</th><th>volume</th></tr>
+      ${Object.entries(b).map(([n, s]) => `<tr><td>${esc(n)}</td><td>${s.streamlines ?? '—'}</td><td>${s.tolerance_mm ?? ''}</td><td>${s.mean_length_mm ?? ''}</td><td>${s.volume_ml ?? ''}</td></tr>`).join('')}</table></div>`;
+  });
+  const tm = (RES && RES.tractometry) || {};
+  if (Object.keys(tm).length) {
+    const runs = Object.keys(tm);
+    html = `<div class="card"><h3>Tract profiles</h3><div class="row"><select id="tpRun">${runs.map(k => `<option>${esc(k)}</option>`).join('')}</select>
+      <select id="tpMet"></select></div>
+      <canvas id="tpC" style="width:100%;height:320px;margin-top:8px"></canvas>
+      <div class="muted" style="font-size:12px">Bundles (tick to show):</div>
+      <div id="tpB" style="display:flex;flex-wrap:wrap;gap:2px 12px;max-height:120px;overflow:auto;font-size:12px;margin:4px 0"></div>
+      <p class="muted" style="font-size:12px">100 nodes per bundle, running left→right, posterior→anterior or inferior→superior. Values in TRACTOMETRY/…/profiles.tsv; group tables: dmri-tractometry group.</p></div>` + html;
+  }
+  el.innerHTML = html || '<p class="muted">No bundle results — run with TractSeg and/or AutoTrack.</p>';
+  if (Object.keys(tm).length) loadProfiles();
+}
+let TP = null, TPSEL = new Set(['AF_left', 'AF_right', 'CST_left', 'CST_right', 'IFO_left', 'ILF_left', 'UF_left', 'CC_7']);
+async function loadProfiles() {
+  const run = $('#tpRun').value, mets = RES.tractometry[run];
+  $('#tpMet').innerHTML = mets.map(m => `<option>${esc(m)}</option>`).join('');
+  TP = await api(`/api/subjects/${encodeURIComponent(SEL)}/tractometry/${encodeURIComponent(run)}`);
+  const bs = Object.keys(TP.bundles).sort();
+  if (![...TPSEL].some(b => bs.includes(b))) TPSEL = new Set(bs.slice(0, 6));
+  $('#tpB').innerHTML = bs.map(b => `<label style="white-space:nowrap"><input type="checkbox" class="tpb" value="${esc(b)}" ${TPSEL.has(b) ? 'checked' : ''}>${esc(b)}</label>`).join('');
+  $$('.tpb').forEach(c => c.onchange = () => { c.checked ? TPSEL.add(c.value) : TPSEL.delete(c.value); drawProfiles(); });
+  $('#tpRun').onchange = loadProfiles; $('#tpMet').onchange = drawProfiles;
+  drawProfiles();
+}
+function drawProfiles() {
+  const cv = $('#tpC'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const m = $('#tpMet').value, sel = [...TPSEL].filter(b => TP.bundles[b] && TP.bundles[b][m]);
+  const vals = sel.flatMap(b => TP.bundles[b][m].filter(v => v !== null));
+  const css = getComputedStyle(document.body), fg = css.color;
+  g.clearRect(0, 0, W, H); g.font = '11px sans-serif'; g.fillStyle = fg; g.strokeStyle = fg;
+  if (!vals.length) { g.fillText('choose bundles', 20, 20); return; }
+  const lo = Math.min(...vals), hi = Math.max(...vals), L = 60, R = W - 150, T = 10, B = H - 30;
+  const X = i => L + (R - L) * i / 99, Y = v => B - (B - T) * (v - lo) / ((hi - lo) || 1);
+  g.globalAlpha = 0.4; g.beginPath(); g.moveTo(L, T); g.lineTo(L, B); g.lineTo(R, B); g.stroke(); g.globalAlpha = 1;
+  [lo, (lo + hi) / 2, hi].forEach(v => g.fillText(v.toPrecision(3), 4, Y(v) + 4));
+  g.fillText('node', (L + R) / 2, H - 8);
+  const pal = ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac'];
+  sel.forEach((b, k) => {
+    const v = TP.bundles[b][m]; g.strokeStyle = pal[k % 10]; g.setLineDash(k >= 10 ? [4, 3] : []); g.lineWidth = 1.6; g.beginPath();
+    let pen = false; v.forEach((x, i) => { if (x === null) { pen = false; return; } pen ? g.lineTo(X(i), Y(x)) : g.moveTo(X(i), Y(x)); pen = true; });
+    g.stroke(); g.fillStyle = pal[k % 10]; g.fillText(b, R + 10, T + 14 * k + 10);
+  });
+  g.setLineDash([]);
+}
+
+// ------------------------------------------------------------------ connectome
+async function renderConnectome() {
+  const el = $('#tab-connectome'); if (needSubject(el)) return;
+  if (!RES || !RES.connectome) { el.innerHTML = '<p class="muted">No connectome — run with “Structural connectome”.</p>'; return; }
+  const atl = RES.connectome.atlases, sm = RES.connectome.summary;
+  el.innerHTML = `<div class="row"><select id="cA">${atl.map(a => `<option>${esc(a)}</option>`).join('')}</select>
+    <select id="cK"><option value="sift2">SIFT2-weighted</option><option value="count">streamline count</option><option value="length">edge length</option><option value="FA">mean FA</option><option value="MD">mean MD</option><option value="markov">Markov (exact, seed-free)</option></select>
+    <button class="b" onclick="openConn3d()">Show in 3D viewer</button></div>
+    <div class="grid2" style="margin-top:10px"><div class="card"><h3>Matrix <span class="muted" id="cHover"></span></h3><canvas id="matrix"></canvas>
+      <p class="muted" style="font-size:12px">Order: subcortex · cortex (Schaefer networks, left then right) · cerebellum. Log scale for weights and counts.</p></div>
+    <div><div class="card"><h3>Graph measures</h3><div id="cG"></div></div><div class="card"><h3>Hubs (strength)</h3><div id="cH"></div></div>
+    <div class="card"><h3>Run</h3><table>
+      <tr><td>route</td><td>${esc(sm.route || '')}</td></tr><tr><td>streamlines</td><td>${sm.tracking?.streamlines} (seeds ${sm.tracking?.seeds})</td></tr>
+      <tr><td>SIFT2 TD–FD correlation</td><td>${sm.sift2?.fixel_TD_FD_correlation_before} → ${sm.sift2?.after}</td></tr></table></div></div></div>`;
+  $('#cA').onchange = $('#cK').onchange = drawMatrix; drawMatrix();
+}
+async function drawMatrix() {
+  const d = await api(`/api/subjects/${SEL}/connectome/${encodeURIComponent($('#cA').value)}?kind=${$('#cK').value}`);
+  const M = d.matrix, n = M.length, cv = $('#matrix'), scale = Math.max(1, Math.floor(560 / n));
+  cv.width = n; cv.height = n; cv.style.width = cv.style.height = (n * scale) + 'px';
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(n, n);
+  const logk = ['sift2', 'count', 'markov'].includes(d.kind);
+  const vals = M.flat().filter(v => v > 0).map(v => logk ? Math.log10(1 + v) : v).sort((a, b) => a - b);
+  const vmax = vals[Math.floor(vals.length * 0.99)] || 1;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    let v = M[i][j]; const k = 4 * (i * n + j);
+    if (v <= 0) { img.data[k] = 18; img.data[k + 1] = 22; img.data[k + 2] = 30; img.data[k + 3] = 255; continue; }
+    v = Math.min(1, (logk ? Math.log10(1 + v) : v) / vmax);
+    img.data[k] = 255 * Math.min(1, 1.6 * v); img.data[k + 1] = 255 * Math.max(0, 1.6 * v - 0.6); img.data[k + 2] = 255 * Math.max(0, 0.6 - v) * 0.9; img.data[k + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  cv.onmousemove = e => { const r = cv.getBoundingClientRect(); const j = Math.floor((e.clientX - r.left) / r.width * n), i = Math.floor((e.clientY - r.top) / r.height * n);
+    if (i >= 0 && j >= 0 && i < n && j < n) $('#cHover').textContent = `${d.nodes[i].name} ↔ ${d.nodes[j].name}: ${(+M[i][j]).toPrecision(4)}`; };
+  const g = d.graph, fmt = x => typeof x === 'number' ? (+x).toPrecision(4) : esc(JSON.stringify(x));
+  $('#cG').innerHTML = `<table>${Object.entries(g).filter(([k]) => k !== 'split_half_reliability').map(([k, v]) => Array.isArray(v) ? `<tr><td>${esc(k)}</td><td title="${esc(v.join(', '))}">${v.length}${v.length ? ' (hover for names)' : ''}</td></tr>` : `<tr><td>${esc(k)}</td><td>${fmt(v)}</td></tr>`).join('')}
+    ${g.split_half_reliability ? `<tr><td>split-half edge r (full size)</td><td>${g.split_half_reliability.edge_r_full_tractogram_estimate}</td></tr><tr><td>split-half strength r</td><td>${g.split_half_reliability.node_strength_r}</td></tr>` : ''}</table>`;
+  const st = d.nodal.strength.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 12);
+  $('#cH').innerHTML = `<table><tr><th>node</th><th>strength</th><th>betweenness</th><th>module</th></tr>${st.map(([v, i]) => `<tr><td>${esc(d.nodes[i].name)}</td><td>${v.toPrecision(4)}</td><td>${d.nodal.betweenness[i].toPrecision(3)}</td><td>${d.nodal.module[i]}</td></tr>`).join('')}</table>`;
+}
+async function openConn3d() { showTab('viewer'); await initViewer(); $('#vConn').value = $('#cA').value; loadConn(); }
+
+// ------------------------------------------------------------------ QA, group, models
+function renderQA() {
+  const el = $('#tab-qa'); if (needSubject(el)) return;
+  el.innerHTML = RES && RES.qa_report ? `<iframe src="${fileUrl(RES.qa_report)}"></iframe>` : '<p class="muted">No QA report yet.</p>';
+}
+async function renderGroup() {
+  const rows = await api('/api/group'), el = $('#tab-group');
+  if (!rows.length) { el.innerHTML = '<p class="muted">No subjects.</p>'; return; }
+  const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
+  el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h3>All subjects</h3><button class="b" id="csvBtn">Export CSV</button></div>
+    <div style="overflow:auto"><table style="white-space:nowrap"><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr>
+    ${rows.map(r => `<tr>${cols.map(c => `<td>${esc(r[c] ?? '')}</td>`).join('')}</tr>`).join('')}</table></div>
+    <p class="muted">Motion, outliers and distortion agreement from preprocessing; FA/MD from the tensor fit; connectome modularity, efficiency,
+    unconnected nodes and edge reliability; WM_* = white-matter medians of the microstructure maps (DKI MK, free water, NODDI).</p></div>`;
+  $('#csvBtn').onclick = () => {
+    const q = v => { const t = String(v ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const csv = [cols.map(q).join(','), ...rows.map(r => cols.map(c => q(r[c])).join(','))].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'dmriplat_group.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+}
+async function renderModels() {
+  const s = await refreshStatus(), el = $('#tab-models'), m = s.models;
+  const row = (k, desc, act) => `<tr><td>${k}</td><td class="${m[k] ? 'ok' : 'muted'}">${m[k] ? 'installed' : 'not installed'}</td><td>${desc}</td><td>${act || ''}</td></tr>`;
+  el.innerHTML = `<div class="card"><h3>Downloadable models and atlases</h3><table><tr><th>name</th><th>status</th><th>what</th><th></th></tr>
+    ${row('atlases', 'Schaefer, Tian, SUIT (default set) — others (Brainnetome, HCP-MMP, HCPex, DKT, Julich, Brodmann, CerebrA, THOMAS, ATAG) download when first used', `<button class="b" onclick="installModel('atlases')">Install</button>`)}
+    ${row('t1_template', 'ICBM152 T1 + tissue priors — downloaded automatically by the T1 route', '')}
+    ${row('tractseg', 'TractSeg weights (Zenodo 3518348, Apache-2.0)', `<input type="text" id="tsSrc" placeholder="path to best_weights_ep220.npz (optional)"> <button class="b" onclick="installModel('tractseg','tsSrc')">Install</button>`)}
+    ${row('autotrack', 'DSI Studio HCP-1065 tract atlas (from your DSI Studio download)', `<input type="text" id="atSrc" placeholder="path to human.tt.gz"> <button class="b" onclick="installModel('autotrack','atSrc')">Install</button>`)}
+    ${row('synb0', 'Synb0-DisCo networks (MIT) — distortion correction without a reverse scan', `<button class="b" onclick="installModel('synb0')">Install</button>`)}
+    ${row('greedy', 'Fast registration (Greedy, Apache-2.0) — T1 normalisation and T1→DWI alignment ~2.5× faster for connectomes', `<button class="b" onclick="installModel('greedy')">Install</button>`)}
+    ${row('brainchop', "T1 parcellation without FreeSurfer (BrainChop, MIT): the subject's own Desikan-Killiany atlas (dk-t1, 84 nodes)", `<button class="b" onclick="installModel('brainchop')">Install</button>`)}
+    ${row('kernels', 'Fast compiled kernels (Rust) — tractography and AutoTrack 5–10× faster; needs the Rust compiler (rustup.rs) once', `<button class="b" onclick="installModel('kernels')">Compile and install</button>`)}
+    ${row('niivue_local', 'NiiVue viewer (BSD-2) cached for offline use', '')}
+  </table><pre class="log" id="instLog" style="display:none"></pre></div>
+  <div class="card"><h3>System</h3><p>${s.cpus} CPU cores · workspace <code>${esc(s.workspace)}</code></p></div>`;
+}
+async function installModel(name, srcId) {
+  const l = $('#instLog'); l.style.display = ''; l.textContent = 'installing ' + name + '…';
+  const r = await post('/api/models/install', {name, source: srcId ? $('#' + srcId).value : undefined});
+  l.textContent = r.output; renderModels();
+}
+
+// ------------------------------------------------------------------ add subject & file browser
+let browseTarget = null, browseDir = false;
+$('#addSubj').onclick = () => { $$('#mSubj input').forEach(i => i.value = ''); $('#subjErr').textContent = ''; $('#mSubj').classList.add('show'); };
+$$('[data-close]').forEach(b => b.onclick = () => b.closest('.modal').classList.remove('show'));
+$$('[data-browse]').forEach(b => b.onclick = () => { browseTarget = b.dataset.browse; browseDir = !!b.dataset.dir; openBrowse($('#' + browseTarget).value || ''); });
+async function openBrowse(p) {
+  const r = await api('/api/browse?path=' + encodeURIComponent(p)); $('#bPath').value = r.path; $('#bUp').dataset.p = r.parent;
+  $('#bList').innerHTML = r.items.map(i => `<div class="fb-item" data-p="${esc(i.path)}" data-d="${i.dir ? 1 : ''}"><span>${i.dir ? '📁' : '📄'} ${esc(i.name)}</span><span class="muted">${i.size ? (i.size / 1e6).toFixed(1) + ' MB' : ''}</span></div>`).join('');
+  $$('.fb-item').forEach(e => e.onclick = () => { if (e.dataset.d) openBrowse(e.dataset.p); else if (!browseDir) { $('#' + browseTarget).value = e.dataset.p; $('#mBrowse').classList.remove('show'); } });
+  $('#bPick').style.display = browseDir ? '' : 'none';
+  $('#mBrowse').classList.add('show');
+}
+$('#bUp').onclick = () => openBrowse($('#bUp').dataset.p); $('#bGo').onclick = () => openBrowse($('#bPath').value);
+$('#bPick').onclick = () => { $('#' + browseTarget).value = $('#bPath').value; $('#mBrowse').classList.remove('show'); };
+$('#detect').onclick = async () => {
+  try { const r = await post('/api/autodetect', {folder: $('#fFolder').value});
+    $('#fDwi').value = r.dwi || ''; $('#fRev').value = r.reverse || ''; $('#fT1').value = r.t1 || '';
+    $('#fFm').value = r.fieldmap || ''; $('#fFmm').value = r.fieldmap_magnitude || ''; $('#fFs').value = r.freesurfer || '';
+    if (!$('#fId').value) { const m = (r.dwi || '').match(/sub-[A-Za-z0-9]+/); if (m) $('#fId').value = m[0]; }
+    $('#subjErr').textContent = r.dwi ? '' : 'No diffusion series with .bval found.';
+  } catch (e) { $('#subjErr').textContent = e.message; }
+};
+$('#saveSubj').onclick = async () => {
+  const body = {id: $('#fId').value, dwi: $('#fDwi').value, reverse: $('#fRev').value, t1: $('#fT1').value,
+    fieldmap: $('#fFm').value, fieldmap_magnitude: $('#fFmm').value, freesurfer: $('#fFs').value, bval: $('#fBval').value,
+    bvec: $('#fBvec').value, json: $('#fJson').value, pe_dir: $('#fPe').value, readout_time: $('#fRo').value, reverse_pe: $('#fRpe').value, out: $('#fOut').value};
+  try { const r = await post('/api/subjects', body); $('#mSubj').classList.remove('show'); await refreshSubjects(); selectSubject(r.id); }
+  catch (e) { $('#subjErr').textContent = e.message; }
+};
+
+$('#quitBtn').onclick = async () => {
+  if (!confirm('Quit dmriplat? Queued jobs stay saved and continue the next time you start it.')) return;
+  let r = await fetch('/api/shutdown', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+  if (r.status === 409) {
+    const j = await r.json();
+    if (!confirm('A job is running (' + j.running.join(', ') + '). Quitting cancels it. Quit anyway?')) return;
+    r = await fetch('/api/shutdown', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"force": true}'});
+  }
+  document.body.innerHTML = '<div style="padding:60px;font:16px system-ui;color:#ccc">dmriplat has stopped. ' +
+    'Start it again from Applications → dmriplat (or <code>dmri-gui</code>). You can close this tab.</div>';
+};
+refreshStatus(); refreshSubjects().then(() => { const first = Object.keys(WS.subjects)[0]; if (first) selectSubject(first); });
+</script>
+</body>
+</html>
