@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dmriplat"
-version = "0.22.0"
+version = "0.22.1"
 description = "Coordinate-safe diffusion MRI platform: import, gradient checks, MP-PCA denoising, Gibbs removal, susceptibility distortion correction, eddy-current and motion correction, bias correction, tensor fitting, one-command pipeline with an interactive HTML QA report and acquisition advice, MSMT-CSD, GQI, deterministic tractography, TractSeg"
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"

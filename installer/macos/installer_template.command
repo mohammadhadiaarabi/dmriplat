@@ -54,6 +54,16 @@ IS_MAC=0; [ "$(uname)" = "Darwin" ] && IS_MAC=1
 echo "dmriplat $VERSION installer — $(date)"
 
 # ---------------------------------------------------------------- 1. a Python ≥ 3.10
+# A dmriplat server that is still running keeps serving the old version: stop it first
+# (only if no job is running; a running job is never cancelled by the installer).
+if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:8765/api/status"; then
+  RESP="$(curl -s --max-time 5 -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8765/api/shutdown || true)"
+  case "$RESP" in
+    *'"stopped": true'*) echo "Stopped the running dmriplat app (it is reopened at the end)."; sleep 2 ;;
+    *) fail "dmriplat is running a job. Let it finish (or cancel it in the Jobs tab), then run the installer again." ;;
+  esac
+fi
+
 say "1/6  Looking for Python 3.10 or newer"
 # prints "<rank> <path>": 3.10–3.13 preferred (ONNX Runtime has Mac wheels for them), newer allowed
 py_rank() {
@@ -213,7 +223,9 @@ export DMRIPLAT_MODELS="$ROOT/models"
 URL="http://127.0.0.1:8765/"
 mkdir -p "$WORKSPACE"
 if ! curl -s -o /dev/null --max-time 2 "\${URL}api/status"; then
-  nohup "$VENV/bin/dmri-gui" --workspace "$WORKSPACE" --port 8765 >> "$WORKSPACE/gui.log" 2>&1 &
+  # --detach: the server runs in its own session, so it survives this launcher's exit (launchd
+  # stops whatever is left in an app's process group when the app's script ends)
+  "$VENV/bin/dmri-gui" --workspace "$WORKSPACE" --port 8765 --detach --log "$WORKSPACE/gui.log" >> "$WORKSPACE/gui.log" 2>&1
   for i in \$(seq 1 60); do
     curl -s -o /dev/null --max-time 1 "\${URL}api/status" && break
     sleep 0.5

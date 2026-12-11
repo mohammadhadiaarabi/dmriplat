@@ -2,6 +2,13 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.22.1
+
+- **The app's server no longer stops by itself on macOS.** The app's launcher started the server with `nohup … &`; when the launcher script ended, macOS stopped everything left in its process group, so the page loaded but every later action failed with "Failed to fetch". The server now starts in its own session (`dmri-gui --detach --log …`).
+- The server log (`~/dmriplat_workspace/gui.log`) now has timestamps and says why the server stopped (Quit button, a signal, or a startup error such as the port already in use).
+- The installer stops an idle dmriplat server before updating, so the browser no longer shows the old version after an update; it refuses to update while a job is running.
+- Clear messages instead of "Failed to fetch" when the server is not responding, and when "Queue jobs" is clicked with no subject ticked.
+
 ## 0.22.0
 
 First public release on GitHub: PolyForm Noncommercial licence, third-party notices, continuous tests (macOS, Linux, Windows), release builds, shorter README with the full manual in `docs/MANUAL.md`.

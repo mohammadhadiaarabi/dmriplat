@@ -954,6 +954,7 @@ class Handler(BaseHTTPRequestHandler):
                 for j in running:
                     self.runner.cancel(j["id"])
                 self._json({"stopped": True})
+                _log("stopping: Quit button (or the app asked the server to stop)")
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
             if api == ["models", "install"]:
@@ -988,21 +989,56 @@ def make_server(workspace, host="127.0.0.1", port=8765, start_runner=True, fetch
     return httpd, ws, runner
 
 
+def _log(msg: str) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S ") + msg, flush=True)
+
+
 def serve(workspace, host="127.0.0.1", port=8765, open_browser=False):
     httpd, ws, runner = make_server(workspace, host, port)
     port = httpd.server_address[1]
     url = f"http://{host}:{port}/"
-    print(f"dmriplat GUI on {url}  (workspace {ws.root}); Ctrl-C to stop")
+    from .. import __version__
+    _log(f"dmriplat {__version__} GUI on {url}  (workspace {ws.root}, pid {os.getpid()}); Ctrl-C to stop")
+
+    def _stop(signum, frame):  # say why the server stops, then stop cleanly
+        _log(f"received signal {signal.Signals(signum).name}: stopping")
+        threading.Thread(target=httpd.shutdown, daemon=True).start()
+    for s in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+        if s is not None:
+            try:
+                signal.signal(s, _stop)
+            except (ValueError, OSError):  # not in the main thread
+                pass
     if open_browser:
         import webbrowser
         webbrowser.open(url)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        pass
+        _log("interrupted (Ctrl-C)")
+    except BaseException as exc:  # pragma: no cover - logged so a silent death leaves a trace
+        _log(f"server loop failed: {type(exc).__name__}: {exc}")
+        raise
     httpd.server_close()
-    print("dmriplat GUI stopped")
+    _log("dmriplat GUI stopped")
     return httpd
+
+
+def _detach(argv: list, log_path: str | None) -> int:
+    """Start the server again as a separate program in its own session (setsid), with its output
+    appended to `log_path`, and return. It then keeps running when whatever started it exits: on
+    macOS a .app's launcher script is a launchd job, and when it exits launchd stops every
+    process left in its process group, which silently killed the server started with
+    `nohup … &` by the 0.22.0 app. A new program (not a fork) avoids forking a process that
+    already has threads."""
+    args = [a for a in argv if a != "--detach"]
+    out = open(log_path, "a", buffering=1) if log_path else subprocess.DEVNULL
+    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    p = subprocess.Popen([sys.executable, "-c", "import sys; from dmriplat.gui.server import main; sys.exit(main(sys.argv[1:]))",
+                          *args], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                         start_new_session=True, close_fds=True, cwd="/", env=env)
+    print(f"dmriplat GUI started in the background (pid {p.pid})" + (f"; log: {log_path}" if log_path else ""), flush=True)
+    return 0
 
 
 def main(argv=None) -> int:
@@ -1011,6 +1047,16 @@ def main(argv=None) -> int:
     p.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to reach it from other machines (no authentication!)")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--open", action="store_true", help="open the browser")
+    p.add_argument("--detach", action="store_true",
+                   help="run in the background, independent of the program that started it (used by the macOS app)")
+    p.add_argument("--log", help="with --detach: append the server's messages to this file")
+    argv = list(sys.argv[1:] if argv is None else argv)
     a = p.parse_args(argv)
-    serve(a.workspace, a.host, a.port, a.open)
+    if a.detach:
+        return _detach(argv, a.log)
+    try:
+        serve(a.workspace, a.host, a.port, a.open)
+    except OSError as exc:
+        _log(f"could not start: {exc} (is port {a.port} used by another program, or another dmriplat already running?)")
+        return 1
     return 0

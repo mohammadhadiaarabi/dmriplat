@@ -166,7 +166,11 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
 <script src="/static/niivue.umd.js"></script>
 <script>
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const api = async (p, o) => { const r = await fetch(p, o); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
+const api = async (p, o) => {
+  let r;
+  try { r = await fetch(p, o); }
+  catch (e) { throw new Error('The dmriplat server is not responding. It may have stopped: open dmriplat again from your Applications folder, then reload this page. (Log: ~/dmriplat_workspace/gui.log)'); }
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
 const post = (p, b) => api(p, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fileUrl = p => '/files' + p.split('/').map(encodeURIComponent).join('/');
@@ -379,7 +383,8 @@ async function renderRun() {
   </div></div>`;
   }
   $('#runBtn').onclick = async () => {
-    const ids = $$('.rs:checked').map(x => x.value); if (!ids.length) return;
+    const ids = $$('.rs:checked').map(x => x.value);
+    if (!ids.length) { $('#runMsg').innerHTML = '<span class="bad">Tick at least one subject in the Subjects box at the top of this tab.</span>'; return; }
     let options;
     if (RUNMODE === 'workflow') {
       readWorkflowForm();
