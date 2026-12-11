@@ -1,5 +1,7 @@
 # dmriplat
 
+[![tests](https://github.com/mohammadhadiaarabi/dmriplat/actions/workflows/tests.yml/badge.svg)](https://github.com/mohammadhadiaarabi/dmriplat/actions/workflows/tests.yml)
+
 **Diffusion MRI from raw scan to tracts and connectomes, on a normal laptop, with a graphical interface.**
 
 dmriplat downloads a dataset from [OpenNeuro](https://openneuro.org) (or takes your own
@@ -10,7 +12,7 @@ implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUD
 
 > **Status: beta (0.x).** Tested on OpenNeuro ds001226, AOMIC-PIOP2 and synthetic data, on
 > macOS (Apple silicon) and Linux. Windows is not tested yet. Please check the QA report of
-> every subject, and [report problems](../../issues).
+> every subject, and [report problems](https://github.com/mohammadhadiaarabi/dmriplat/issues).
 
 ![Advice for this data in the Run tab](docs/images/gui_advice.png)
 
@@ -30,7 +32,7 @@ implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUD
 
 ### macOS (easiest)
 
-1. Download `dmriplat-<version>-macOS.zip` from the [latest release](../../releases/latest) and unzip it.
+1. Download `dmriplat-<version>-macOS.zip` from the [latest release](https://github.com/mohammadhadiaarabi/dmriplat/releases/latest) and unzip it.
 2. Right-click **Install dmriplat.command** → **Open**. It takes about 10 minutes and needs no
    administrator password. You need Python 3.10–3.13 (python.org, Anaconda/Miniconda or Homebrew).
 3. Open **dmriplat** from `~/Applications`. The app runs in your browser, only on your computer.
@@ -38,7 +40,7 @@ implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUD
 ### Linux, Windows (experimental) or any Python ≥ 3.10
 
 ```bash
-python -m pip install "dmriplat[tractseg,fastreg] @ git+https://github.com/OWNER/dmriplat"
+python -m pip install "dmriplat[tractseg,fastreg] @ git+https://github.com/mohammadhadiaarabi/dmriplat"
 # or, from a clone of this repository:  python -m pip install -e ".[tractseg,fastreg]"
 dmri-models install all                            # atlases, templates, viewer, TractSeg network (once)
 dmri-gui --open                                    # the app, in your browser

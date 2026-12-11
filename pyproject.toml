@@ -15,6 +15,11 @@ keywords = ["diffusion MRI", "tractography", "connectome", "DTI", "NODDI", "BIDS
 classifiers = ["Programming Language :: Python :: 3", "Operating System :: MacOS", "Operating System :: POSIX :: Linux", "Intended Audience :: Science/Research", "Topic :: Scientific/Engineering :: Medical Science Apps."]
 dependencies = ["numpy>=1.22", "scipy>=1.8", "nibabel>=4.0", "matplotlib>=3.5", "threadpoolctl>=3", "psutil>=5.8"]
 
+[project.urls]
+Homepage = "https://github.com/mohammadhadiaarabi/dmriplat"
+Issues = "https://github.com/mohammadhadiaarabi/dmriplat/issues"
+Changelog = "https://github.com/mohammadhadiaarabi/dmriplat/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 synb0 = ["onnx>=1.14", "onnxruntime>=1.16"]
 tractseg = ["onnx>=1.14", "onnxruntime>=1.16"]

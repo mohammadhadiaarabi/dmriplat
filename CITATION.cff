@@ -6,6 +6,7 @@ authors:
   - name: "The dmriplat authors"
 version: 0.22.0
 date-released: 2026-12-11
+repository-code: "https://github.com/mohammadhadiaarabi/dmriplat"
 license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
 keywords:
   - diffusion MRI
