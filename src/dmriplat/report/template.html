@@ -81,6 +81,13 @@ input[type=range]{accent-color:var(--accent)}
 .advice-list li:last-child{border-bottom:0}
 .advice-list .topic{font-weight:600}
 @media (max-width:760px){.advice-list li{grid-template-columns:1fr}}
+.gloss{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:10px;font-size:13px}
+.gloss h4{margin:0 0 4px;font-size:13.5px} .gloss dl{display:grid;grid-template-columns:110px 1fr;gap:3px 12px;margin:6px 0 0}
+.gloss dt{color:var(--ink3)} .gloss dd{margin:0}
+.methods p{margin:0 0 10px;line-height:1.6;max-width:80ch} .methods h4{margin:16px 0 6px;font-size:14px}
+.methods ol.refs{padding-left:22px;font-size:12.5px;color:var(--ink2)} .methods ol.refs li{margin:3px 0;overflow-wrap:anywhere}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
 ul.plain{margin:6px 0 0;padding-left:18px} ul.plain li{margin:3px 0}
 .viewer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .view{background:#000;border-radius:10px;position:relative;overflow:hidden;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}
@@ -136,6 +143,11 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const fmt = (v, d = 3) => v == null || v === '' ? '—' : (typeof v === 'number' ? (Math.abs(v) >= 1000 || Number.isInteger(v) ? v.toLocaleString('en-US', {maximumFractionDigits: 1}) : +v.toPrecision(d) + '') : String(v));
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const G = D.glossary || {}, BN = G.bundles || {};
+const bundleName = b => { const m = /^(.*?)(_left|_right|_L|_R)$/.exec(b); const base = m ? m[1] : b, side = m ? (m[2].toLowerCase().includes('l') ? 'left' : 'right') : '';
+  return BN[base] ? BN[base] + (side ? ` (${side})` : '') : ''; };
+const glossCard = (e, title) => !e ? '' : `<div class="gloss"><h4>${esc(title || e.name)}</h4><div>${esc(e.what)}</div><dl>
+  ${e.units ? `<dt>Units</dt><dd>${esc(e.units)}</dd>` : ''}${e.typical ? `<dt>Typical values</dt><dd>${esc(e.typical)}</dd>` : ''}${e.reading ? `<dt>How to read it</dt><dd>${esc(e.reading)}</dd>` : ''}</dl></div>`;
 const PALETTE = ['#2f6fde', '#e0663a', '#1f9e74', '#a855c7', '#d4a017', '#e04f8b', '#4aa3b8', '#7a8494'];
 
 // ------------------------------------------------------------------ theme
@@ -149,7 +161,7 @@ const M = D.meta || {};
 $('#hdrFile').textContent = `${M.input || ''} · v${M.version || ''} · ${M.created || ''}`;
 const nChecks = (D.checks || []).filter(c => c.status === 'CHECK').length;
 const SECS = [['overview', 'Overview'], ['advice', 'Advice for this data'], ['checks', 'Checks', nChecks], ['viewer', 'Image viewer'],
-  ...D.sections.map(([k, t]) => [k, t]), ['history', 'History & references']];
+  ...D.sections.map(([k, t]) => [k, t]), ['methods', 'Methods & references'], ['glossary', 'Glossary'], ['history', 'Processing history']];
 const main = $('#main');
 $('#nav').innerHTML = SECS.map(([k, t, n]) => `<a href="#${k}" data-k="${k}">${esc(t)}${n ? `<span class="cnt">${n}</span>` : ''}</a>`).join('');
 main.innerHTML = SECS.map(([k, t]) => `<section id="${k}"><h2>${esc(t)}</h2><div class="body"></div></section>`).join('');
@@ -182,6 +194,12 @@ let rT; addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(red
     </dl></div>
     <div class="card"><h3>Time per step</h3><div class="bars">${t.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><div class="bar" style="width:${(100 * v / tmax).toFixed(1)}%"></div><span>${v < 90 ? fmt(v) + ' s' : (v / 60).toFixed(1) + ' min'}</span></div>`).join('')}</div></div>
   </div>
+  <div class="card"><h3>How to read this report</h3><ol style="margin:0;padding-left:20px;line-height:1.7">
+    <li><b>Advice for this data</b> says what this acquisition can and cannot support, and why.</li>
+    <li><b>Checks</b> lists every automatic quality check; start with those marked “check”.</li>
+    <li><b>Image viewer</b> shows each map with an explanation of what it measures and its typical values.</li>
+    <li>The topic sections hold the charts, tables and figures of each processing stage.</li>
+    <li><b>Methods &amp; references</b> is a ready-to-edit Methods paragraph for this run, with numbered references; <b>Glossary</b> explains every map, bundle and step.</li></ol></div>
   ${(D.errors || []).length ? `<div class="card"><h3>Report sections that could not be built</h3><ul class="plain">${D.errors.map(e => `<li class="muted">${esc(e)}</li>`).join('')}</ul></div>` : ''}`;
 })();
 
@@ -358,7 +376,7 @@ function labelColor(id) { const h = (id * 137.508) % 360, s = 62 + (id * 7) % 25
     <div class="viewer"><div class="view"><canvas data-p="ax"></canvas><span class="tag">axial</span><span class="lr" style="left:8px">L</span><span class="lr" style="right:8px">R</span></div>
       <div class="view"><canvas data-p="co"></canvas><span class="tag">coronal</span><span class="lr" style="left:8px">L</span><span class="lr" style="right:8px">R</span></div>
       <div class="view"><canvas data-p="sa"></canvas><span class="tag">sagittal</span><span class="lr" style="left:8px">P</span><span class="lr" style="right:8px">A</span></div></div>
-    <div class="readout" id="vRead">Loading images…</div>
+    <div class="readout" id="vRead">Loading images…</div><div id="vInfo"></div>
     <p class="muted" style="font-size:12.5px;margin:6px 0 0">Click to move the cursor; scroll over a view to step through slices. Parcellations show the region name under the cursor. Images are cropped to the brain mask.</p></div>`;
   const cache = {}, cur = [nx >> 1, ny >> 1, nz >> 1];
   const get = async i => cache[i] || (cache[i] = (async () => { const v = V.volumes[i]; const u8 = await gunzip(v.data);
@@ -414,7 +432,9 @@ function labelColor(id) { const h = (id * 137.508) % 360, s = 62 + (id * 7) % 25
     c.addEventListener('wheel', ev => { ev.preventDefault(); const p = c.dataset.p, a = p === 'ax' ? 2 : p === 'co' ? 1 : 0, n = V.dims[a];
       cur[a] = Math.max(0, Math.min(n - 1, cur[a] + (ev.deltaY > 0 ? -1 : 1))); render(); }, {passive: false});
   });
-  $('#vBase').onchange = e => { baseI = +e.target.value; render(); };
+  const info = () => { const n = V.volumes[baseI].name; $('#vInfo').innerHTML = glossCard((G.maps || {})[n]); };
+  info();
+  $('#vBase').onchange = e => { baseI = +e.target.value; info(); render(); };
   $('#vOv').onchange = e => { ovI = +e.target.value; render(); };
   ['#vOp', '#vGain', '#vCross'].forEach(s => $(s).oninput = render);
   render().catch(e => { $('#vRead').textContent = 'Viewer unavailable: ' + e.message; });
@@ -484,7 +504,7 @@ function labelColor(id) { const h = (id * 137.508) % 360, s = 62 + (id * 7) % 25
     const pr = card.querySelector('.pr'), pb = card.querySelector('.pb'), pm = card.querySelector('.pm'), pl = card.querySelector('.pl'), ch = card.querySelector('.ch');
     const twin = b => b.endsWith('_left') ? b.replace(/_left$/, '_right') : b.endsWith('_right') ? b.replace(/_right$/, '_left') : b.endsWith('_L') ? b.slice(0, -1) + 'R' : b.endsWith('_R') ? b.slice(0, -1) + 'L' : null;
     const fillRun = () => { const R = P[pr.value], bs = Object.keys(R.bundles).sort();
-      pb.innerHTML = bs.map(b => `<option>${esc(b)}</option>`).join(''); const fa = R.metrics.includes('FA') ? 'FA' : R.metrics[0];
+      pb.innerHTML = bs.map(b => `<option value="${esc(b)}">${esc(b)}${bundleName(b) ? ' — ' + esc(bundleName(b)) : ''}</option>`).join(''); const fa = R.metrics.includes('FA') ? 'FA' : R.metrics[0];
       pm.innerHTML = R.metrics.map(m => `<option ${m === fa ? 'selected' : ''}>${esc(m)}</option>`).join(''); draw(); };
     const draw = () => { const R = P[pr.value], b = pb.value, m = pm.value, y = (R.bundles[b] || {})[m] || [];
       const S = [{name: b, y, color: PALETTE[0], width: 2.2}], t = twin(b);
@@ -555,10 +575,44 @@ function heatmap(el, C) {
   if (!el.children.length) el.innerHTML = '<p class="empty">The cerebellum module was not run.</p>';
 })();
 
+// ------------------------------------------------------------------ methods
+(() => {
+  const Mt = D.methods, el = body('methods');
+  if (!Mt) { el.innerHTML = '<p class="empty">The Methods text could not be built for this run.</p>'; return; }
+  el.innerHTML = `<div class="card"><div class="toolbar" style="justify-content:space-between"><span class="muted" style="font-size:12.5px">Written from this run's own records (parameters and quality numbers included). Edit before use; add participants, ethics and statistics.</span>
+    <span><button class="btn" id="mCopy">Copy text</button> <button class="btn ghost" id="mDl">Download .md</button></span></div>
+    <div class="methods">${Mt.html}</div></div>`;
+  $('#mCopy').onclick = async () => { try { await navigator.clipboard.writeText(Mt.text); $('#mCopy').textContent = 'Copied'; }
+    catch (e) { const t = document.createElement('textarea'); t.value = Mt.text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); $('#mCopy').textContent = 'Copied'; }
+    setTimeout(() => { $('#mCopy').textContent = 'Copy text'; }, 1600); };
+  $('#mDl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Mt.markdown], {type: 'text/markdown'}));
+    a.download = 'METHODS.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+})();
+
+// ------------------------------------------------------------------ glossary
+(() => {
+  const el = body('glossary'), maps = G.all_maps || {}, steps = G.steps || {};
+  if (!Object.keys(maps).length) { el.innerHTML = '<p class="empty">No glossary in this report.</p>'; return; }
+  const STEPN = {denoise: 'Denoising', degibbs_auto: 'Gibbs ringing', bias: 'Bias field', sdc: 'Susceptibility distortion', eddy: 'Eddy currents and motion', micro_dti: 'DTI', micro_dki: 'DKI', micro_fwdti: 'Free-water DTI', micro_noddi: 'NODDI', csd: 'CSD', gqi: 'GQI', track_on: 'Tractography', tractseg: 'TractSeg', autotrack: 'AutoTrack', tractometry: 'Tract profiles', markov: 'Markov tractography', connectome: 'Connectome', t1_guided: 'T1-guided atlases', cerebellum: 'Cerebellum'};
+  el.innerHTML = `<div class="card"><div class="toolbar"><div class="seg"><button data-g="maps" class="on">Maps</button><button data-g="steps">Processing steps</button><button data-g="bundles">Bundles</button></div>
+    <input type="search" placeholder="Search…" id="gq" style="flex:1;min-width:160px"></div><div id="gBody"></div>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Typical values are rough adult ranges at common b-values, to help reading maps; they are not normative data.</p></div>`;
+  let mode = 'maps';
+  const draw = () => { const q = $('#gq').value.toLowerCase(), hit = t => !q || t.toLowerCase().includes(q);
+    let h = '';
+    if (mode === 'maps') h = Object.entries(maps).filter(([k, e]) => hit(k + ' ' + e.name + ' ' + e.what)).map(([k, e]) => glossCard(e, `${k} — ${e.name}`)).join('');
+    else if (mode === 'steps') h = Object.entries(steps).filter(([k, t]) => hit((STEPN[k] || k) + ' ' + t)).map(([k, t]) => `<div class="gloss"><h4>${esc(STEPN[k] || k)}</h4><div>${esc(t)}</div></div>`).join('');
+    else h = `<div class="tablewrap"><table><thead><tr><th>Abbreviation</th><th>Full name</th></tr></thead><tbody>${Object.entries(BN).filter(([k, v]) => hit(k + ' ' + v)).map(([k, v]) => `<tr><td><code>${esc(k)}</code></td><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted" style="font-size:12px">Suffixes _left/_right (or _L/_R) give the hemisphere. TractSeg bundles: Wasserthal et al. 2018; cerebellar pathways: Carrasco Guerrero et al. 2026.</p>`;
+    $('#gBody').innerHTML = h || '<p class="empty">Nothing matches.</p>'; };
+  el.querySelectorAll('.seg button').forEach(b => b.onclick = () => { mode = b.dataset.g; el.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  $('#gq').oninput = draw; draw();
+})();
+
 // ------------------------------------------------------------------ history
 (() => {
   body('history').innerHTML = `<div class="card"><h3>Steps applied to the preprocessed series</h3>${(D.history || []).length ? `<ol style="margin:0;padding-left:20px;font-family:var(--mono);font-size:12px">${D.history.map(h => `<li style="margin:3px 0">${esc(h.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol>` : '<p class="empty">—</p>'}</div>
-  <div class="card"><h3>Cite</h3><ul class="plain">${(D.references || []).map(r => `<li>${esc(r)}</li>`).join('')}<li>Method design: PreQual (Cai et al., Magn Reson Med 2021).</li></ul></div>`;
+  ${D.methods ? '' : `<div class="card"><h3>Cite</h3><ul class="plain">${(D.references || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>`}`;
 })();
 </script>
 </body>

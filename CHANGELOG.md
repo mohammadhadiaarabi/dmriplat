@@ -2,6 +2,24 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.23.0
+
+For teaching and for writing papers:
+
+- **Methods section with references.** Every run writes `METHODS.md`: a Methods text built from the run's own records (steps that ran and those skipped with the reason, parameters, quality numbers), references numbered by first use with DOIs (all 52 DOIs checked against Crossref). Shown in the QA report (*Methods & references*, *Copy text*, *Download .md*) and in the GUI's QA report tab. New command `dmri-methods out/sub-XX` for earlier runs.
+- **Glossary.** What every map measures, its units, typical values and how to read it (FA, MD, AD, RD, colour FA, DKI, free water, NODDI, GQI, CSD tissues, mask, T1); the full names of all TractSeg and cerebellar bundles; what each processing option does.
+  - Viewer (GUI and report): the explanation of the selected map under the image list.
+  - Bundles tab and report tract profiles: full bundle names next to the abbreviations, and the filter searches them.
+  - Run tab: *Explain each option* shows a short explanation under every option.
+  - QA report: a searchable *Glossary* section and a *How to read this report* card on the overview.
+
+## 0.22.2
+
+- **The real fix for the app's server stopping on macOS.** The 0.22.1 log showed the server receiving SIGTERM 2 s after the app's launcher exited, even in its own session: macOS stops every process an app started when the app's program ends. The launcher now stays running while the server runs (the dmriplat app shows as open in the Dock), and stops it cleanly when quit.
+
+- **Viewer:** images grouped as Tensor (DTI), Microstructure models (DKI, free water, NODDI), GQI and Other; when a model was not computed for the subject, the viewer says which and why (for example NODDI and DKI on single-shell data).
+- **Bundles tab:** the TractSeg bundles are now shown, not only listed: tick bundles (or All / Association / Projection / Commissural), each in its own colour over the FA, in 2D or 3D, with each bundle's volume.
+
 ## 0.22.1
 
 - **The app's server no longer stops by itself on macOS.** The app's launcher started the server with `nohup … &`; when the launcher script ended, macOS stopped everything left in its process group, so the page loaded but every later action failed with "Failed to fetch". The server now starts in its own session (`dmri-gui --detach --log …`).

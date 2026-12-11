@@ -218,23 +218,33 @@ if [ "$IS_MAC" = 1 ]; then
 PLIST
   cat > "$APP/Contents/MacOS/dmriplat" <<LAUNCH
 #!/bin/bash
-# Starts the dmriplat server in the background (if it is not already running) and opens the GUI.
+# Starts the dmriplat server (if it is not already running), opens the GUI, and stays running as
+# long as the server does. The app must not exit before the server: when an app's program ends,
+# macOS stops every process the app started (it sent SIGTERM to the server 2 s after the 0.22.0
+# and 0.22.1 launchers exited, whatever their nohup or session). So the dmriplat app is "open"
+# (Dock) while the server runs; the GUI's Quit button stops both.
 export DMRIPLAT_MODELS="$ROOT/models"
+export PYTHONUNBUFFERED=1
 URL="http://127.0.0.1:8765/"
 mkdir -p "$WORKSPACE"
-if ! curl -s -o /dev/null --max-time 2 "\${URL}api/status"; then
-  # --detach: the server runs in its own session, so it survives this launcher's exit (launchd
-  # stops whatever is left in an app's process group when the app's script ends)
-  "$VENV/bin/dmri-gui" --workspace "$WORKSPACE" --port 8765 --detach --log "$WORKSPACE/gui.log" >> "$WORKSPACE/gui.log" 2>&1
-  for i in \$(seq 1 60); do
-    curl -s -o /dev/null --max-time 1 "\${URL}api/status" && break
-    sleep 0.5
-  done
+if curl -s -o /dev/null --max-time 2 "\${URL}api/status"; then
+  open "\$URL"            # already running (started by an earlier launch): just show it
+  exit 0
 fi
+"$VENV/bin/dmri-gui" --workspace "$WORKSPACE" --port 8765 >> "$WORKSPACE/gui.log" 2>&1 &
+SERVER=\$!
+trap 'kill -TERM \$SERVER 2>/dev/null; wait \$SERVER' TERM INT HUP
+for i in \$(seq 1 60); do
+  curl -s -o /dev/null --max-time 1 "\${URL}api/status" && break
+  kill -0 \$SERVER 2>/dev/null || break
+  sleep 0.5
+done
 if curl -s -o /dev/null --max-time 2 "\${URL}api/status"; then
   open "\$URL"
+  wait \$SERVER          # keep the app alive while the server runs
 else
   osascript -e 'display alert "dmriplat could not start" message "See ~/dmriplat_workspace/gui.log (is port 8765 used by another program?)"'
+  kill \$SERVER 2>/dev/null
 fi
 LAUNCH
   chmod +x "$APP/Contents/MacOS/dmriplat"

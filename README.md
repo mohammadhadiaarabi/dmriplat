@@ -90,6 +90,16 @@ finished ones. Your own data needs no BIDS layout: any `.nii.gz` with its `.bval
 the cursor, interactive motion, tract-profile and connectome charts, sortable tables, and
 every figure. `--pdf-report` also writes the PDF.
 
+For teaching and for papers, the report also has:
+
+* **Methods & references**: a Methods section written from the run's own records (what ran,
+  with which parameters, and its quality numbers), with numbered references and DOIs, and a
+  *Copy text* button. The same text is saved as `METHODS.md` next to the report
+  (`dmri-methods out/sub-XX` rewrites it).
+* **Glossary**: what every map measures, its units, typical values and how to read it; the full
+  names of the 72 TractSeg bundles and the cerebellar pathways; what each processing step does.
+  The viewer shows the explanation of the selected map.
+
 ## Documentation
 
 * [Manual](docs/MANUAL.md): every step, its options, how each method was validated, and known limits.
@@ -100,7 +110,7 @@ every figure. `--pdf-report` also writes the PDF.
 
 Please cite dmriplat (see [CITATION.cff](CITATION.cff); a DOI will be added with the first
 archived release) and the methods used in your run: the QA report and each output's
-provenance JSON list the references for the steps that ran.
+provenance JSON list the references for the steps that ran, and `METHODS.md` numbers them for you.
 
 ## Licence
 

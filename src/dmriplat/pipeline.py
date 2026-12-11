@@ -374,6 +374,12 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
     from .qa import build_report
     pdf = timed("QA report", lambda: build_report(out, summary, imp, tens["fit"], formats=report_formats))
     summary["qa_report"] = str(pdf)
+    try:  # a Methods section with numbered references, from this run's records
+        from .methods import write_methods
+        summary["methods"] = str(write_methods(out, summary))
+        log(f"methods text: {summary['methods']}")
+    except Exception as exc:
+        log(f"[WARNING] could not write METHODS.md: {exc}")
     (out / "pipeline.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
 

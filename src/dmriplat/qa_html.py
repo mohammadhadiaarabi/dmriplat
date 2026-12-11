@@ -316,6 +316,19 @@ def _advice(ctx):
         return {"error": str(exc)}
 
 
+def _methods(ctx):
+    from .methods import build_methods
+    m = build_methods(ctx["out_dir"], ctx["summary"])
+    return {"html": m["html"], "text": m["text"], "markdown": m["markdown"]}
+
+
+def _glossary(ctx):
+    from .glossary import BUNDLES, MAPS, STEPS, map_entry
+    V = ctx.get("_viewer_names") or []
+    maps = {n: map_entry(n) for n in V if map_entry(n)}
+    return {"maps": maps, "bundles": BUNDLES, "steps": STEPS, "all_maps": MAPS}
+
+
 def _meta(ctx):
     imp, s = ctx["import"], ctx["summary"]
     im, acq = imp.get("image", {}), imp.get("acquisition", {})
@@ -345,10 +358,14 @@ def write_html(path, ctx, pages) -> Path:
         except Exception as exc:  # one broken block must not lose the whole report
             blocks[key] = None
             blocks.setdefault("errors", []).append(f"{key}: {type(exc).__name__}: {exc}")
+    ctx.setdefault("out_dir", path.parent)
     for key, fn in (("meta", _meta), ("advice", _advice), ("viewer", _viewer), ("motion", _motion),
                     ("residual", _residual), ("profiles", _profiles), ("connectomes", _connectomes),
                     ("tables", _tables)):
         safe(key, fn)
+    ctx["_viewer_names"] = [v["name"] for v in (blocks.get("viewer") or {}).get("volumes", [])]
+    safe("methods", _methods)
+    safe("glossary", _glossary)
     figs = []
     for p in pages:
         if p["kind"] == "figure":

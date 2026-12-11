@@ -9,6 +9,11 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.gl{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;margin:6px 0;line-height:1.45}
+.gl b{display:block;margin-bottom:2px;font-size:12.5px} .gl .k{color:var(--muted)}
+.optx{display:none;color:var(--muted);font-size:11.5px;margin:2px 0 4px 22px;max-width:70ch}
+.explain .optx{display:block} .explain .opts label{display:block}
+.methods p{line-height:1.6;max-width:85ch} .methods h4{margin:14px 0 4px} .methods ol{font-size:12px;color:var(--muted)} .methods a{color:var(--accent)}
 header h1{font-size:16px;margin:0;letter-spacing:.3px}
 header .ver{color:var(--muted);font-size:12px}
 .pills{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
@@ -97,6 +102,8 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
       <div class="vctl">
         <h4>Image</h4>
         <select id="vBase"></select>
+        <div id="vInfo"></div>
+        <div id="vNote" class="muted" style="font-size:11.5px;margin:4px 0"></div>
         <div class="row"><select id="vCmap"><option>gray</option><option>viridis</option><option>plasma</option><option>hot</option><option>winter</option></select></div>
         <h4>Overlay</h4>
         <select id="vOver"><option value="">none</option></select>
@@ -186,6 +193,15 @@ function showTab(t) {
 }
 
 // ------------------------------------------------------------------ status & subjects
+let GLOSS = null;
+async function glossary() { if (!GLOSS) { try { GLOSS = await api('/api/glossary'); } catch (e) { GLOSS = {maps: {}, bundles: {}, steps: {}, aliases: {}}; } } return GLOSS; }
+const bundleFull = b => { const m = /^(.*?)(_left|_right|_L|_R)$/.exec(b), base = m ? m[1] : b, side = m ? (/l/i.test(m[2][1]) ? 'left' : 'right') : '';
+  const n = (GLOSS && GLOSS.bundles || {})[base]; return n ? n + (side ? ` (${side})` : '') : ''; };
+function glossHTML(name) {
+  const G = GLOSS || {}, e = (G.maps || {})[name] || (G.maps || {})[(G.aliases || {})[name]];
+  if (!e) return '';
+  return `<div class="gl"><b>${esc(e.name)}</b>${esc(e.what)}<br><span class="k">Units:</span> ${esc(e.units)}<br><span class="k">Typical:</span> ${esc(e.typical)}<br><span class="k">Reading it:</span> ${esc(e.reading)}</div>`;
+}
 async function refreshStatus() {
   const s = await api('/api/status');
   $('#ver').textContent = 'v' + s.version; $('#wsp').textContent = 'workspace: ' + s.workspace;
@@ -268,7 +284,8 @@ const OPTS = [
     ['surface_cortex', "Place Schaefer parcels with the subject's cortical surfaces (FreeSurfer folder if given, otherwise TopoFit when installed)", false],
     ['markov_connectome', 'Also a Markov connectome for the first atlas (exact, seed-free; minutes, fastest with the Rust kernels)', false],
     ['cerebellum', 'Cerebellum module (needs a T1): lobules and nuclei, functional atlases (MDTB, Buckner, Nettekoven), cerebellar tracts and cerebello-cerebral connectomes', false]]]];
-let RUNMODE = 'simple', MODULES = null, PRESETS = null;
+let RUNMODE = 'simple', MODULES = null, PRESETS = null, EXPLAIN = true;
+document.addEventListener('change', e => { if (e.target.id === 'explainOpts') { EXPLAIN = e.target.checked; $('#optCards').classList.toggle('explain', EXPLAIN); } });
 let WF = {name: 'my-workflow', steps: []};
 const ROLES = ['input', 'preprocessing', 'model', 'tractography', 'bundles', 'connectome', 'report'];
 async function loadWorkflowMeta() {
@@ -372,7 +389,9 @@ async function renderRun() {
     await loadWorkflowMeta();
     $('#runBody').innerHTML = workflowHTML(); bindWorkflow();
   } else {
-    $('#runBody').innerHTML = `${OPTS.map(([g, items]) => `<div class="card"><h3>${g}</h3><div class="opts">${items.map(([k, l, d]) => `<label><input type="checkbox" id="o_${k}" ${d ? 'checked' : ''}>${l}</label>`).join('')}</div></div>`).join('')}
+    const GS = (await glossary()).steps || {};
+    $('#runBody').innerHTML = `<div class="opts" style="margin:0 0 8px"><label><input type="checkbox" id="explainOpts" ${EXPLAIN ? 'checked' : ''}>Explain each option (what it does and why)</label></div>
+  <div id="optCards" class="${EXPLAIN ? 'explain' : ''}">${OPTS.map(([g, items]) => `<div class="card"><h3>${g}</h3><div class="opts">${items.map(([k, l, d]) => `<label title="${esc(GS[k] || '')}"><input type="checkbox" id="o_${k}" ${d ? 'checked' : ''}>${l}${GS[k] ? `<div class="optx">${esc(GS[k])}</div>` : ''}</label>`).join('')}</div></div>`).join('')}</div>
   <div class="card"><h3>Parameters</h3><div class="opts">
     <label>Eddy model <select id="o_ec"><option>linear</option><option>quadratic</option></select></label>
     <label>Eddy iterations <input type="number" id="o_eit" value="5" min="1" max="10" style="width:70px"></label>
@@ -475,7 +494,15 @@ async function initViewer() {
   const keyOf = $('#vBase').dataset.subject;
   if (keyOf === SEL) return;
   $('#vBase').dataset.subject = SEL;
-  $('#vBase').innerHTML = Object.keys(v).map(k => `<option value="${esc(v[k])}">${esc(k)}</option>`).join('');
+  const microL = new Set(RES.micro_labels || []), tensorL = new Set(['FA', 'MD', 'colour FA', 'AD', 'RD']);
+  const groups = [['Tensor (DTI)', k => tensorL.has(k)], ['Microstructure models', k => microL.has(k) && !tensorL.has(k)],
+                  ['GQI', k => k.startsWith('GQI')], ['Other', k => true]];
+  const used = new Set();
+  $('#vBase').innerHTML = groups.map(([g, f]) => { const ks = Object.keys(v).filter(k => !used.has(k) && f(k)); ks.forEach(k => used.add(k));
+    return ks.length ? `<optgroup label="${esc(g)}">${ks.map(k => `<option value="${esc(v[k])}">${esc(k)}</option>`).join('')}</optgroup>` : ''; }).join('');
+  const sk = RES.micro_skipped || {};
+  $('#vNote').innerHTML = Object.keys(sk).length ? `<b>Not computed for this subject</b> (shells: ${esc((RES.micro_shells || []).join(', ') || '?')} s/mm²):<br>` +
+    Object.entries(sk).map(([m, why]) => `${esc(m.toUpperCase())}: ${esc(why)}`).join('<br>') : '';
   const fa = Object.keys(v).find(k => k === 'FA'); if (fa) $('#vBase').value = v[fa];
   const ov = [['', 'none']];
   Object.entries(RES.parcellations || {}).forEach(([k, p]) => ov.push(['parc:' + k + '|' + p, 'parcellation: ' + k]));
@@ -492,6 +519,8 @@ async function initViewer() {
 }
 async function loadBase() {
   const url = $('#vBase').value; if (!url) return;
+  await glossary();
+  const opt = $('#vBase').selectedOptions[0]; $('#vInfo').innerHTML = opt ? glossHTML(opt.textContent) : '';
   $('#vstatus').textContent = 'loading…';
   let u = fileUrl(url);
   if (/colourFA|tissue_rgb/.test(url)) u = (await api('/api/rgb?path=' + encodeURIComponent(url))).url;
@@ -571,8 +600,54 @@ function renderBundles() {
       <div id="tpB" style="display:flex;flex-wrap:wrap;gap:2px 12px;max-height:120px;overflow:auto;font-size:12px;margin:4px 0"></div>
       <p class="muted" style="font-size:12px">100 nodes per bundle, running left→right, posterior→anterior or inferior→superior. Values in TRACTOMETRY/…/profiles.tsv; group tables: dmri-tractometry group.</p></div>` + html;
   }
+  if (tsk.length) html = `<div class="card"><h3>Segmented bundles (TractSeg)</h3>
+    <div style="display:grid;grid-template-columns:minmax(200px,260px) 1fr;gap:12px">
+      <div><div class="row"><select id="bsRun">${tsk.map(k => `<option>${esc(k)}</option>`).join('')}</select></div>
+        <input id="bsFind" placeholder="filter bundles" style="width:100%;margin:6px 0">
+        <div class="row" style="flex-wrap:wrap;gap:4px"><button class="b" data-bs="all">All</button><button class="b" data-bs="none">None</button>
+          <button class="b" data-bs="assoc">Association</button><button class="b" data-bs="proj">Projection</button><button class="b" data-bs="comm">Commissural</button></div>
+        <div id="bsList" style="max-height:46vh;overflow:auto;font-size:12.5px;margin-top:6px"></div></div>
+      <div><div class="row"><button class="b" data-bsl="0">Axial</button><button class="b" data-bsl="1">Coronal</button><button class="b" data-bsl="2">Sagittal</button>
+          <button class="b" data-bsl="3">Multi</button><button class="b" data-bsl="4">3D</button>
+          <label class="muted">opacity <input type="range" id="bsOp" min="0.1" max="1" step="0.05" value="0.8"></label></div>
+        <div style="position:relative;height:56vh;background:#0f1216;border-radius:8px;margin-top:6px"><canvas id="glB"></canvas></div>
+        <div id="bsStat" class="muted" style="font-size:12px;margin-top:4px"></div></div></div></div>` + html;
   el.innerHTML = html || '<p class="muted">No bundle results — run with TractSeg and/or AutoTrack.</p>';
   if (Object.keys(tm).length) loadProfiles();
+  if (tsk.length) initBundleView();
+}
+let nvB = null, BS = new Set(['AF_left', 'AF_right', 'CST_left', 'CST_right', 'IFO_left', 'IFO_right', 'CC_4', 'CC_5']), BSC = {};
+const BGROUPS = {assoc: /^(AF|CG|FX|IFO|ILF|MLF|SLF|UF)(_|$)/, proj: /^(ATR|CST|FPT|ICP|MCP|OR|POPT|SCP|STR|ST_|T_)/, comm: /^(CA|CC)(_|$)/};
+async function initBundleView() {
+  if (!window.niivue) { $('#bsStat').textContent = 'NiiVue could not be loaded.'; return; }
+  const run = () => RES.tractseg[$('#bsRun').value];
+  await glossary();
+  nvB = new niivue.Niivue({backColor: [0.06, 0.07, 0.09, 1], isColorbar: false, loadingText: ''});
+  await nvB.attachTo('glB');
+  const fa = (RES.volumes || {})['FA']; if (fa) await nvB.loadVolumes([{url: fileUrl(fa), colormap: 'gray'}]);
+  nvB.setSliceType(nvB.sliceTypeMultiplanar);
+  const info = await api('/api/bundlergba?dir=' + encodeURIComponent(run().dir) + '&names=');
+  BSC = info.colours;
+  const draw = () => { const q = $('#bsFind').value.toLowerCase();
+    $('#bsList').innerHTML = info.names.filter(n => (n + ' ' + bundleFull(n)).toLowerCase().includes(q)).map(n => { const c = BSC[n] || [200, 200, 200];
+      const ml = run().report.bundle_volumes_ml?.[n];
+      return `<label style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" class="bsc" value="${esc(n)}" ${BS.has(n) ? 'checked' : ''}>
+        <span style="width:10px;height:10px;border-radius:2px;background:rgb(${c.join(',')})"></span>${esc(n)} <span class="muted" style="white-space:normal">${esc(bundleFull(n))}${ml != null ? ' · ' + ml + ' ml' : ''}</span></label>`; }).join('');
+    $$('.bsc').forEach(c => c.onchange = () => { c.checked ? BS.add(c.value) : BS.delete(c.value); showB(); }); };
+  const showB = async () => {
+    while (nvB.volumes.length > 1) nvB.removeVolume(nvB.volumes[nvB.volumes.length - 1]);
+    const names = [...BS].filter(n => info.names.includes(n));
+    $('#bsStat').textContent = names.length ? `${names.length} bundle(s): ${names.join(', ')}` : 'No bundle selected.';
+    if (!names.length) { nvB.drawScene(); return; }
+    const r = await api('/api/bundlergba?dir=' + encodeURIComponent(run().dir) + '&names=' + encodeURIComponent(names.join(',')));
+    await nvB.addVolumeFromUrl({url: r.url, opacity: +$('#bsOp').value});
+  };
+  $('#bsFind').oninput = draw; $('#bsRun').onchange = async () => { draw(); showB(); };
+  $$('[data-bs]').forEach(b => b.onclick = () => { const k = b.dataset.bs;
+    BS = new Set(k === 'all' ? info.names : k === 'none' ? [] : info.names.filter(n => BGROUPS[k].test(n))); draw(); showB(); });
+  $$('[data-bsl]').forEach(b => b.onclick = () => nvB.setSliceType(+b.dataset.bsl));
+  $('#bsOp').oninput = () => { if (nvB.volumes[1]) { nvB.volumes[1].opacity = +$('#bsOp').value; nvB.updateGLVolume(); } };
+  draw(); showB();
 }
 let TP = null, TPSEL = new Set(['AF_left', 'AF_right', 'CST_left', 'CST_right', 'IFO_left', 'ILF_left', 'UF_left', 'CC_7']);
 async function loadProfiles() {
@@ -652,7 +727,17 @@ async function openConn3d() { showTab('viewer'); await initViewer(); $('#vConn')
 // ------------------------------------------------------------------ QA, group, models
 function renderQA() {
   const el = $('#tab-qa'); if (needSubject(el)) return;
-  el.innerHTML = RES && RES.qa_report ? `<iframe src="${fileUrl(RES.qa_report)}"></iframe>` : '<p class="muted">No QA report yet.</p>';
+  if (!(RES && RES.qa_report)) { el.innerHTML = '<p class="muted">No QA report yet.</p>'; return; }
+  el.innerHTML = `<div class="row" style="margin-bottom:6px"><button class="b primary" data-qv="report">QA report</button> <button class="b" data-qv="methods">Methods &amp; references</button>
+    <span class="muted" style="font-size:12px">A Methods section written from this run's records, with numbered references.</span></div><div id="qaBody"></div>`;
+  const show = async v => { $$('[data-qv]').forEach(b => b.classList.toggle('primary', b.dataset.qv === v));
+    if (v === 'report') { $('#qaBody').innerHTML = `<iframe src="${fileUrl(RES.qa_report)}"></iframe>`; return; }
+    $('#qaBody').innerHTML = '<p class="muted">Writing the Methods text…</p>';
+    try { const m = await api(`/api/subjects/${encodeURIComponent(SEL)}/methods`);
+      $('#qaBody').innerHTML = `<div class="card"><div class="row"><button class="b primary" id="mCopy">Copy text</button><span class="muted" style="font-size:12px">Also saved as ${esc(m.path)}. Edit before use; add participants, ethics and statistics.</span></div><div class="methods">${m.html}</div></div>`;
+      $('#mCopy').onclick = async () => { try { await navigator.clipboard.writeText(m.text); $('#mCopy').textContent = 'Copied'; } catch (e) { $('#mCopy').textContent = 'Copy failed: select the text instead'; } };
+    } catch (e) { $('#qaBody').innerHTML = `<p class="muted">Methods unavailable: ${esc(e.message)}</p>`; } };
+  $$('[data-qv]').forEach(b => b.onclick = () => show(b.dataset.qv)); show('report');
 }
 async function renderGroup() {
   const rows = await api('/api/group'), el = $('#tab-group');

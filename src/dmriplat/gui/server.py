@@ -416,6 +416,21 @@ def _find(d: Path, pattern: str) -> list:
     return sorted(str(p) for p in d.glob(pattern)) if d.exists() else []
 
 
+def _bundle_colours(names) -> dict:
+    """A stable, distinct colour per bundle; the left and right bundles of a pair share a hue
+    (left lighter), so pairs read at a glance."""
+    import colorsys
+    base = sorted({re.sub(r"_(left|right)$", "", n) for n in names})
+    out = {}
+    for n in names:
+        b = re.sub(r"_(left|right)$", "", n)
+        h = (base.index(b) * 0.61803398875) % 1.0
+        light = 0.62 if n.endswith("_left") else 0.48 if n.endswith("_right") else 0.55
+        r, g, bl = colorsys.hls_to_rgb(h, light, 0.85)
+        out[n] = (int(r * 255), int(g * 255), int(bl * 255))
+    return out
+
+
 def results(out: Path) -> dict:
     r: dict = {"out": str(out), "exists": out.exists()}
     if not out.exists():
@@ -446,6 +461,10 @@ def results(out: Path) -> dict:
     mj = _find(out, "MICRO/*_micro.json")
     if mj:
         r["micro"] = json.loads(Path(mj[0]).read_text())
+        plan = r["micro"].get("plan") or {}
+        r["micro_skipped"] = plan.get("skipped", {}) if isinstance(plan, dict) else {}
+        r["micro_shells"] = plan.get("shells", []) if isinstance(plan, dict) else []
+    r["micro_labels"] = [lab for lab in micro_names.values() if lab in vols]
     labels = {}
     for f in _find(out, "CONNECTOME/T1/T1w_atlas-*_space-dwi.nii.gz") or _find(out, "CONNECTOME/atlas-*_dseg.nii.gz"):
         name = Path(f).name.replace("T1w_atlas-", "").replace("_space-dwi.nii.gz", "").replace("atlas-", "").replace("_dseg.nii.gz", "")
@@ -735,6 +754,9 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         pass
                 return self._json(out)
+            if api == ["glossary"]:
+                from ..glossary import as_dict
+                return self._json(as_dict())
             if api == ["status"]:
                 from .. import __version__
                 from ..accel import describe
@@ -793,6 +815,38 @@ class Handler(BaseHTTPRequestHandler):
                     rgba["A"] = np.where(lab > 0, 255, 0).astype(np.uint8)
                     nib.save(nib.Nifti1Image(rgba, img.affine), str(dst))
                 return self._json({"url": "/files" + str(dst)})
+            if api == ["bundlergba"]:  # chosen TractSeg bundles → one RGBA32 NIfTI, one colour per bundle
+                src = Path(q["dir"])
+                if not self._allowed(src):
+                    return self._err(403, "outside workspace")
+                names = [n for n in q.get("names", "").split(",") if n and re.fullmatch(r"[A-Za-z0-9_.-]+", n)]
+                allnames = sorted(p.name[:-7] for p in src.glob("*.nii.gz"))
+                cols = _bundle_colours(allnames)
+                cache = self.ws.root / "cache"
+                cache.mkdir(exist_ok=True)
+                import hashlib
+                key = hashlib.sha1((str(src) + "|" + ",".join(sorted(names))).encode()).hexdigest()[:16]
+                dst = cache / f"bundles_{key}_rgba.nii.gz"
+                if names and not dst.exists():
+                    import nibabel as nib
+                    ref = None
+                    rgba = None
+                    for n in names:
+                        f = src / f"{n}.nii.gz"
+                        if not f.exists():
+                            continue
+                        img = nib.load(str(f))
+                        m = np.asarray(img.dataobj) > 0.5
+                        if rgba is None:
+                            ref = img
+                            rgba = np.zeros(m.shape, dtype=[("R", "u1"), ("G", "u1"), ("B", "u1"), ("A", "u1")])
+                        c = cols.get(n, (255, 255, 255))
+                        rgba["R"][m], rgba["G"][m], rgba["B"][m], rgba["A"][m] = c[0], c[1], c[2], 255
+                    if rgba is None:
+                        return self._err(404, "none of these bundles was found")
+                    nib.save(nib.Nifti1Image(rgba, ref.affine), str(dst))
+                return self._json({"url": "/files" + str(dst) if names else None, "names": allnames,
+                                   "colours": {n: cols[n] for n in allnames}})
             if api == ["tck"]:  # random subset of a tractogram for display (browser memory / speed)
                 src = Path(q["path"])
                 if not self._allowed(src):
@@ -842,6 +896,15 @@ class Handler(BaseHTTPRequestHandler):
                 out = self.ws.out_dir(sid)
                 if api[2] == "results":
                     return self._json(results(out))
+                if api[2] == "methods":
+                    if not (out / "pipeline.json").exists():
+                        return self._err(404, "this subject has not been processed yet")
+                    from ..methods import build_methods
+                    m = build_methods(out)
+                    if not (out / "METHODS.md").exists():
+                        (out / "METHODS.md").write_text(m["markdown"])
+                    return self._json({"html": m["html"], "text": m["text"], "markdown": m["markdown"],
+                                       "path": str(out / "METHODS.md")})
                 if api[2] == "connectome" and len(api) == 4:
                     return self._json(connectome_data(out, api[3], q.get("kind", "sift2")))
                 if api[2] == "connectome3d" and len(api) == 4:

@@ -385,6 +385,28 @@ volumes with b ≤ 1500 (the tensor model does not hold above). Outputs `_FA`, `
 (RMS / S0), `_mask`, and `_tensor.json` with summary values. Use the rotated b-vectors
 from `dmri-eddy`.
 
+## Methods text and glossary (`dmri-methods`)
+
+At the end of every run dmriplat writes `METHODS.md` in the subject's output folder and puts the
+same text in the QA report (section *Methods & references*, with a *Copy text* button) and in
+the GUI (QA report tab → *Methods & references*). It is built only from that run's records
+(`pipeline.json` and each step's JSON report), so it names the steps that actually ran, gives
+their parameters and quality numbers (distortion-correction agreement, slices replaced, motion,
+SIFT2 fit, …), says which steps were skipped and why, and numbers the references by first use,
+with DOIs. It states that the methods are dmriplat's own implementations of the cited papers
+(FSL, MRtrix3, DSI Studio and TractSeg's code are not run). `dmri-methods out/sub-XX` rewrites
+it, for example for runs made before 0.23.
+
+Add what dmriplat cannot know (participants, ethics, statistics) and check it before use. Two
+references have no DOI: the Dhollander 2019 ISMRM abstract (response functions) and the MPAT
+software (Markov tractography).
+
+`dmriplat.glossary` holds the teaching texts: for each map, what it measures, units, rough adult
+typical values (not normative data) and how to read it; full names for the TractSeg and cerebellar
+bundles; and a plain-language description of each processing option. The GUI shows them under the
+viewer's image list, next to each bundle in the Bundles tab, and under each option of the Run
+tab (*Explain each option*); the QA report has them in its *Glossary* section.
+
 ## Advice for the acquisition (`dmri-advise`)
 
 From the gradient table, the image header and what else was supplied (reverse phase-encoded
