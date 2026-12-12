@@ -49,8 +49,26 @@ dmri-gui --open                                    # the app, in your browser
 ## Analyse an OpenNeuro dataset
 
 In the app: **+ Add → Or download open data**, type the dataset number (for example
-`ds001226`), choose subjects, then **Run pipeline** → **Apply recommended options** → **Queue**.
-When the job finishes, open the **QA report** tab.
+`ds001226`), choose subjects, then **Run pipeline** → **Guided** → tick what you want to learn →
+**Queue this pipeline**. When the job finishes, open the **Viewer** and the **QA report** tab.
+
+## New to diffusion MRI? The guided mode
+
+You do not need to know the methods to build a pipeline. **Run pipeline → Guided** asks three
+questions in plain words:
+
+1. **What do you want to learn?** Check the scan's quality · measure white-matter tissue (FA, MD…) ·
+   study named tracts · see the fibre pathways in 3D · map connections between regions · study the
+   cerebellum.
+2. **How much time?** Quick look · Standard · Thorough.
+3. **Was the data already preprocessed elsewhere?**
+
+dmriplat then reads the subject's files (b-values, T1, distortion scans), plans only what the data
+can support, and draws the pipeline from data to report. Click any step to see what it does, why
+it is on or off ("not possible: needs two or more b-values; your data has one"), what it produces
+and where to look at it. It warns about what is missing (no distortion scan, no T1, a model to
+install), estimates the time, and lists where to look after the run. **Adjust these options by
+hand…** opens the same choices as checkboxes, for when you want to go further.
 
 On the command line:
 

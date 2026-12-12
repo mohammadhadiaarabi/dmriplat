@@ -385,6 +385,19 @@ volumes with b ≤ 1500 (the tensor model does not hold above). Outputs `_FA`, `
 (RMS / S0), `_mask`, and `_tensor.json` with summary values. Use the rotated b-vectors
 from `dmri-eddy`.
 
+## Guided mode (for beginners)
+
+**Run pipeline → Guided** (the default) builds the pipeline from plain answers: what the user
+wants to learn (quality, tissue measures, named tracts, 3D pathways, connectome, cerebellum), how
+much time (quick, standard, thorough), and whether the data was preprocessed elsewhere. The plan
+(`dmriplat.guide.plan`, also `POST /api/guide`) combines these answers with the subject's data
+(the `dmri-advise` analysis of the gradient table, and whether a T1, reverse phase-encoded scan or
+field map is present) and with the installed models. For every step it gives: whether it runs,
+the reason in plain words, what it produces, and where to look at the result. Steps the data
+cannot support stay visible but are marked as not running, with the reason. Data preprocessed
+elsewhere is run as a module workflow without the preprocessing steps. Times are rough laptop
+estimates.
+
 ## Methods text and glossary (`dmri-methods`)
 
 At the end of every run dmriplat writes `METHODS.md` in the subject's output folder and puts the

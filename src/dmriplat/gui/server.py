@@ -755,6 +755,9 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         pass
                 return self._json(out)
+            if api == ["guide", "questions"]:
+                from ..guide import questions
+                return self._json(questions())
             if api == ["glossary"]:
                 from ..glossary import as_dict
                 return self._json(as_dict())
@@ -1021,6 +1024,22 @@ class Handler(BaseHTTPRequestHandler):
                 _log("stopping: Quit button (or the app asked the server to stop)")
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
+            if api == ["guide"]:   # guided mode: plain answers -> explained pipeline for one subject
+                from ..guide import plan
+                adv, subj = None, {}
+                sid = body.get("subject")
+                if sid:
+                    subj = self.ws.subject(sid)
+                    try:
+                        from ..advisor import advise_files
+                        adv = advise_files(subj["dwi"], bval=subj.get("bval"), bvec=subj.get("bvec"),
+                                           sidecar=subj.get("json"), reverse=subj.get("reverse"),
+                                           fieldmap=subj.get("fieldmap"), t1=subj.get("t1"))
+                    except Exception as exc:   # the plan still works, assuming single-shell data
+                        adv = {"scheme": "single-shell", "label": f"diffusion data (could not read: {exc})"}
+                return self._json(plan(body.get("goals", []), body.get("depth", "standard"), advice=adv,
+                                       subject=subj, installed=models_status(),
+                                       preprocessed=bool(body.get("preprocessed"))))
             if api == ["models", "install"]:
                 name = body.get("name")
                 args = [sys.executable, "-m", "dmriplat.synb0.models", "install", name]

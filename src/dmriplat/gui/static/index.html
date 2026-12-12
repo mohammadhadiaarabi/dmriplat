@@ -9,6 +9,19 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.goal{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;background:var(--panel2)}
+.goal:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.goal b{display:block;font-size:13.5px} .goal .ex{color:var(--muted);font-size:12px;font-style:italic;margin-top:3px}
+.goals{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.flow{display:flex;gap:6px;align-items:stretch;overflow-x:auto;padding:4px 0 8px}
+.flow .stg{min-width:150px;flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px}
+.flow .stg h4{margin:0 0 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.flow .arr{align-self:center;color:var(--muted);font-size:18px}
+.chip{display:block;width:100%;text-align:left;margin:0 0 5px;padding:5px 8px;border-radius:7px;font:inherit;font-size:12.5px;cursor:pointer;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--text)}
+.chip.off{border:1px dashed var(--line);background:transparent;color:var(--muted)}
+.chip.sel{outline:2px solid var(--accent)}
+.stepinfo{border-left:3px solid var(--accent);padding:6px 12px;margin-top:6px;font-size:13px;line-height:1.5}
+.warnbox{border:1px solid var(--warn);border-radius:8px;padding:8px 12px;margin:8px 0;font-size:12.5px}
 .gl{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;margin:6px 0;line-height:1.45}
 .gl b{display:block;margin-bottom:2px;font-size:12.5px} .gl .k{color:var(--muted)}
 .optx{display:none;color:var(--muted);font-size:11.5px;margin:2px 0 4px 22px;max-width:70ch}
@@ -236,8 +249,14 @@ async function selectSubject(id) {
 function needSubject(el) { if (!SEL) { el.innerHTML = '<p class="muted">Select or add a subject on the left.</p>'; return true; } return false; }
 
 // ------------------------------------------------------------------ overview
+const START_HERE = `<div class="card"><h3>New to diffusion MRI? Start here</h3><ol style="margin:0;padding-left:20px;line-height:1.8">
+  <li><b>Add a subject</b> with <b>+ Add</b> on the left: your own files, or a public sample: in the Add window open “Or download open data”, choose OpenNeuro, dataset <code>ds001226</code>, subject <code>CON01</code>.</li>
+  <li><b>Run pipeline → Guided</b>: tick what you want to learn and how much time you have. dmriplat plans the steps, checks what your data supports and explains each step.</li>
+  <li><b>Jobs</b>: follow the progress (minutes to an hour, depending on the steps).</li>
+  <li><b>Viewer</b>, <b>Bundles</b> and <b>Connectome</b>: look at the results; the viewer explains every map. <b>QA report</b>: quality checks, a Methods text with references, and a glossary.</li></ol></div>`;
 function renderOverview() {
-  const el = $('#tab-overview'); if (needSubject(el)) return;
+  const el = $('#tab-overview');
+  if (!SEL) { el.innerHTML = START_HERE + '<p class="muted">Select or add a subject on the left.</p>'; return; }
   const s = WS.subjects[SEL], r = RES || {};
   const inputs = ['dwi', 'reverse', 't1', 'bval', 'bvec', 'json', 'pe_dir', 'readout_time'].filter(k => s[k])
     .map(k => `<tr><th>${k}</th><td>${esc(s[k])}</td></tr>`).join('');
@@ -246,7 +265,7 @@ function renderOverview() {
   const have = r.exists ? [['preprocessing', Object.keys(r.volumes || {}).length], ['tractograms', Object.keys(r.tractograms || {}).length],
     ['TractSeg', Object.keys(r.tractseg || {}).length], ['AutoTrack', Object.keys(r.autotrack || {}).length],
     ['connectome', r.connectome ? r.connectome.atlases.length : 0], ['QA report', r.qa_report ? 1 : 0]] : [];
-  el.innerHTML = `<div class="grid2">
+  el.innerHTML = `${r.exists ? '' : START_HERE}<div class="grid2">
     <div class="card"><h3>${esc(SEL)}</h3><table>${inputs}</table>
       <div class="row" style="margin-top:10px"><button class="b primary" onclick="showTab('run')">Run pipeline…</button>
       <button class="b" onclick="editSubject()">Edit…</button>
@@ -292,7 +311,52 @@ const OPTS = [
     ['surface_cortex', "Place Schaefer parcels with the subject's cortical surfaces (FreeSurfer folder if given, otherwise TopoFit when installed)", false],
     ['markov_connectome', 'Also a Markov connectome for the first atlas (exact, seed-free; minutes, fastest with the Rust kernels)', false],
     ['cerebellum', 'Cerebellum module (needs a T1): lobules and nuclei, functional atlases (MDTB, Buckner, Nettekoven), cerebellar tracts and cerebello-cerebral connectomes', false]]]];
-let RUNMODE = 'simple', MODULES = null, PRESETS = null, EXPLAIN = true;
+let RUNMODE = 'guided', MODULES = null, PRESETS = null, EXPLAIN = true;
+let GUIDE_Q = null, GUIDE = {goals: ['tissue'], depth: 'standard', preprocessed: false}, GUIDE_PLAN = null, PENDING_CHECKS = null, GUIDE_SEL = null;
+async function guidedHTML() {
+  if (!GUIDE_Q) GUIDE_Q = await api('/api/guide/questions');
+  const G = GUIDE_Q.goals, D = GUIDE_Q.depths;
+  return `<div class="card"><h3>1 · What do you want to learn?</h3><p class="muted" style="margin:0 0 8px;font-size:12.5px">Tick everything that interests you. You do not need to know the methods: dmriplat picks them and explains each one.</p>
+    <div class="goals">${Object.entries(G).map(([k, g]) => `<label class="goal"><input type="checkbox" class="gg" value="${k}" ${k === 'quality' ? 'checked disabled' : GUIDE.goals.includes(k) ? 'checked' : ''}>
+      <span><b>${esc(g.title)}</b>${esc(g.text)}<div class="ex">e.g. “${esc(g.example)}”</div></span></label>`).join('')}</div></div>
+  <div class="card"><h3>2 · How much time?</h3><div class="goals">${Object.entries(D).map(([k, d]) => `<label class="goal"><input type="radio" name="gdepth" value="${k}" ${GUIDE.depth === k ? 'checked' : ''}><span><b>${esc(d.title)}</b>${esc(d.text)}</span></label>`).join('')}</div></div>
+  <div class="card"><h3>3 · Your data</h3><label class="goal" style="max-width:720px"><input type="checkbox" id="gpre" ${GUIDE.preprocessed ? 'checked' : ''}><span><b>My data was already preprocessed elsewhere</b>Denoised and corrected for motion and distortion, for example data from the HCP or a data hub. <span class="muted">Not sure? Leave it unticked: raw scanner data needs preprocessing.</span></span></label>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">dmriplat also reads the subject's files itself (b-values, T1, distortion scans) and only plans what the data can support.</p></div>
+  <div class="card"><h3>Your pipeline</h3><div id="gPlan" class="muted">Tick a subject at the top to plan its pipeline.</div></div>`;
+}
+async function updateGuide() {
+  const el = $('#gPlan'); if (!el) return;
+  GUIDE.goals = $$('.gg:checked').map(x => x.value).filter(v => v !== 'quality');
+  GUIDE.depth = ($$('input[name=gdepth]:checked')[0] || {}).value || 'standard';
+  GUIDE.preprocessed = !!$('#gpre')?.checked;
+  const ids = $$('.rs:checked').map(x => x.value);
+  if (!ids.length) { el.innerHTML = 'Tick a subject in the Subjects box at the top of this tab.'; GUIDE_PLAN = null; return; }
+  el.textContent = 'Planning…';
+  try { GUIDE_PLAN = await post('/api/guide', {subject: ids[0], ...GUIDE}); }
+  catch (e) { el.innerHTML = `<span class="bad">Could not plan: ${esc(e.message)}</span>`; GUIDE_PLAN = null; return; }
+  const P = GUIDE_PLAN, by = {};
+  P.steps.forEach(st => (by[st.stage] = by[st.stage] || []).push(st));
+  const nOn = P.steps.filter(x => x.on).length;
+  el.innerHTML = `<div style="color:var(--text)">${nOn} steps for <b>${esc(ids[0])}</b>${ids.length > 1 ? ` <span class="muted">(and the same options for the other ${ids.length - 1} ticked subject(s))</span>` : ''} · roughly <b>${P.minutes[0]}–${P.minutes[1]} min</b> on a laptop.</div>
+    <div class="flow">${P.stages.map((sg, i) => `${i ? '<div class="arr">→</div>' : ''}<div class="stg"><h4>${esc(sg)}</h4>${sg === 'Your data' ? P.data.map(d => `<div style="font-size:12px;margin-bottom:4px">${esc(d)}</div>`).join('') :
+      (by[sg] || []).map(st => `<button class="chip ${st.on ? '' : 'off'}" data-k="${st.key}">${st.on ? '✓ ' : ''}${esc(st.title)}</button>`).join('')}</div>`).join('')}</div>
+    <div class="muted" style="font-size:12px">Click a step to see what it does and why it is on or off. Dashed steps will not run.</div>
+    <div id="gStep"></div>
+    ${P.warnings.map(w => `<div class="warnbox">⚠ ${esc(w)}</div>`).join('')}
+    <div style="margin-top:10px;font-size:13px"><b>After the run, look at:</b><ul style="margin:4px 0 0;padding-left:20px">${P.where_to_look.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>
+    <div style="margin-top:10px"><button class="b" id="gAdjust">Adjust these options by hand…</button></div>`;
+  const show = k => { const st = P.steps.find(x => x.key === k); if (!st) return; GUIDE_SEL = k;
+    $$('.chip').forEach(c => c.classList.toggle('sel', c.dataset.k === k));
+    $('#gStep').innerHTML = `<div class="stepinfo"><b>${esc(st.title)}</b> — ${st.on ? '<span class="good">will run</span>' : '<span class="muted">will not run</span>'}<br>${esc(st.text)}
+      ${st.reason ? `<br><span class="muted">${st.on ? 'Why' : 'Why not'}:</span> ${esc(st.reason)}` : ''}
+      ${st.on ? `<br><span class="muted">You get:</span> ${esc(st.gives)} · <span class="muted">Look in:</span> ${esc(st.where)}` : ''}</div>`; };
+  $$('.chip').forEach(c => c.onclick = () => show(c.dataset.k));
+  show(GUIDE_SEL && P.steps.some(x => x.key === GUIDE_SEL) ? GUIDE_SEL : (P.steps.find(x => x.on && x.key.startsWith('micro')) || P.steps[0]).key);
+  $('#gAdjust').onclick = () => {
+    if (P.options.workflow) { WF = JSON.parse(JSON.stringify(P.options.workflow)); RUNMODE = 'workflow'; }   // preprocessed data: module workflow
+    else { PENDING_CHECKS = P.checks; RUNMODE = 'simple'; }
+    renderRun(); };
+}
 document.addEventListener('change', e => { if (e.target.id === 'explainOpts') { EXPLAIN = e.target.checked; $('#optCards').classList.toggle('explain', EXPLAIN); } });
 let WF = {name: 'my-workflow', steps: []};
 const ROLES = ['input', 'preprocessing', 'model', 'tractography', 'bundles', 'connectome', 'report'];
@@ -385,15 +449,21 @@ async function renderRun() {
   const subs = Object.values(WS.subjects);
   if (!subs.length) { el.innerHTML = '<p class="muted">Add a subject first.</p>'; return; }
   el.innerHTML = `<div class="card"><h3>Subjects</h3><div class="opts">${subs.map(s => `<label><input type="checkbox" class="rs" value="${esc(s.id)}" ${s.id === SEL ? 'checked' : ''}>${esc(s.id)} ${s.t1 ? '<span class="muted">(T1)</span>' : ''}${s.fieldmap ? ' <span class="muted">(field map)</span>' : ''}</label>`).join('')}</div></div>
-  <div class="card" id="adviceCard"><h3>Advice for this data</h3><div id="adviceBody" class="muted">Select a subject to see what its acquisition supports.</div></div>
-  <div class="card"><div class="opts"><label><input type="radio" name="rmode" value="simple" ${RUNMODE === 'simple' ? 'checked' : ''}>Simple options</label>
+  <div class="card"><div class="opts"><label><input type="radio" name="rmode" value="guided" ${RUNMODE === 'guided' ? 'checked' : ''}><b>Guided</b>&nbsp;(start here: answer three questions)</label>
+    <label><input type="radio" name="rmode" value="simple" ${RUNMODE === 'simple' ? 'checked' : ''}>Simple options</label>
     <label><input type="radio" name="rmode" value="workflow" ${RUNMODE === 'workflow' ? 'checked' : ''}>Workflow (choose modules)</label></div></div>
+  <details class="card" id="adviceCard" ${RUNMODE === 'guided' ? '' : 'open'}><summary style="cursor:pointer"><h3 style="display:inline">What this data supports</h3> <span class="muted" style="font-size:12px">${RUNMODE === 'guided' ? '(details; the guided plan already uses this)' : ''}</span></summary><div id="adviceBody" class="muted" style="margin-top:8px">Select a subject to see what its acquisition supports.</div></details>
   <div id="runBody"></div>
   <button class="b primary" id="runBtn">Queue jobs</button> <span id="runMsg" class="muted"></span>`;
   $$('input[name=rmode]').forEach(r => r.onchange = () => { RUNMODE = r.value; renderRun(); });
-  $$('.rs').forEach(c => c.onchange = showAdvice);
+  $$('.rs').forEach(c => c.onchange = () => { showAdvice(); if (RUNMODE === 'guided') updateGuide(); });
   showAdvice();
-  if (RUNMODE === 'workflow') {
+  if (RUNMODE === 'guided') {
+    $('#runBody').innerHTML = await guidedHTML();
+    $$('#runBody .gg, #runBody input[name=gdepth], #gpre').forEach(i => i.onchange = updateGuide);
+    $('#runBtn').textContent = 'Queue this pipeline';
+    updateGuide();
+  } else if (RUNMODE === 'workflow') {
     await loadWorkflowMeta();
     $('#runBody').innerHTML = workflowHTML(); bindWorkflow();
   } else {
@@ -409,11 +479,21 @@ async function renderRun() {
     <label>AutoTrack bundles <input type="text" id="o_att" placeholder="default set" style="width:220px"></label>
   </div></div>`;
   }
+  if (RUNMODE === 'simple' && PENDING_CHECKS) {   // coming from "Adjust these options by hand"
+    for (const [k, v] of Object.entries(PENDING_CHECKS)) { const c = $('#o_' + k); if (c) c.checked = v; }
+    if (GUIDE_PLAN) { const o = GUIDE_PLAN.options; if (o.track) $('#o_track').value = o.track; if (o.connectome_atlases) $('#o_atl').value = o.connectome_atlases;
+      if (o.connectome_streamlines) $('#o_cstr').value = o.connectome_streamlines; if (o.ec_model) $('#o_ec').value = o.ec_model; if (o.eddy_iterations) $('#o_eit').value = o.eddy_iterations; }
+    PENDING_CHECKS = null;
+    $('#runMsg').textContent = 'These are the guided choices; change anything, then queue.';
+  }
   $('#runBtn').onclick = async () => {
     const ids = $$('.rs:checked').map(x => x.value);
     if (!ids.length) { $('#runMsg').innerHTML = '<span class="bad">Tick at least one subject in the Subjects box at the top of this tab.</span>'; return; }
     let options;
-    if (RUNMODE === 'workflow') {
+    if (RUNMODE === 'guided') {
+      if (!GUIDE_PLAN) { $('#runMsg').textContent = 'The pipeline is still being planned…'; return; }
+      options = GUIDE_PLAN.options;
+    } else if (RUNMODE === 'workflow') {
       readWorkflowForm();
       options = {workflow: WF, device: $('#o_use_gpu')?.checked ? 'auto' : 'cpu'};
     } else {

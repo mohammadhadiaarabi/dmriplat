@@ -2,6 +2,18 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.24.0
+
+For people new to diffusion MRI:
+
+- **Guided mode** (Run pipeline → Guided, now the default). Three questions in plain words: what do you want to learn (scan quality, white-matter tissue, named tracts, 3D pathways, connectome, cerebellum, each with an example question), how much time (quick, standard, thorough), and whether the data was already preprocessed. dmriplat combines the answers with what the subject's data supports and what is installed, and shows:
+  - a diagram of the pipeline from data to report, with the steps that will and will not run;
+  - for every step: what it does, why it is on or off, what it produces and where to look at it;
+  - warnings for what is missing (no distortion scan, no T1, TractSeg not installed), a rough time, and where to look after the run;
+  - **Adjust these options by hand…**, which opens the same choices as checkboxes (or as a module workflow for preprocessed data).
+- **Start here** card on the Overview tab: the four steps from adding a subject to reading the results.
+- The acquisition advice is folded away in guided mode (the plan uses it); it stays open in the other modes.
+
 ## 0.23.2
 
 - **The Install buttons of the Models tab did nothing.** They run `python -m dmriplat.synb0.models install …`, and that module had no entry point, so each button returned at once with no message and nothing installed. Fixed; the result (installed, or why not) now stays on screen.
