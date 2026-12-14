@@ -12,6 +12,7 @@ workspace and the subjects' output folders.
 
 from __future__ import annotations
 
+from .._subproc import NO_WINDOW
 import argparse
 import json
 import mimetypes
@@ -365,7 +366,7 @@ class JobRunner(threading.Thread):
             with open(log, "w", encoding="utf-8") as f:
                 f.write("$ " + " ".join(args) + "\n\n")
                 f.flush()
-                proc = subprocess.Popen(args, stdout=f, stderr=subprocess.STDOUT, start_new_session=True, env=env)
+                proc = subprocess.Popen(args, stdout=f, stderr=subprocess.STDOUT, start_new_session=True, env=env, **NO_WINDOW)
                 self.procs[jid] = proc
                 rc = proc.wait()
             status = "cancelled" if jid in self.cancel_requested else ("done" if rc == 0 else "failed")
@@ -732,7 +733,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 return self._file(STATIC / "/".join(parts[1:]))
             if parts[0] == "files":  # /files/<abs path…>  (extension preserved for NiiVue)
-                p = Path("/" + "/".join(parts[1:]))
+                p = path_from_url(parts[1:])
                 if not self._allowed(p):
                     return self._err(403, "outside workspace")
                 return self._file(p)
@@ -800,7 +801,7 @@ class Handler(BaseHTTPRequestHandler):
                     rgb = np.zeros(u8.shape[:3], dtype=[("R", "u1"), ("G", "u1"), ("B", "u1")])
                     rgb["R"], rgb["G"], rgb["B"] = u8[..., 0], u8[..., 1], u8[..., 2]
                     nib.save(nib.Nifti1Image(rgb, img.affine), str(dst))
-                return self._json({"url": "/files" + str(dst)})
+                return self._json({"url": file_url(dst)})
             if api == ["labelrgba"]:  # parcellation → RGBA32 NIfTI (node colours, transparent background)
                 src = Path(q["path"])
                 if not self._allowed(src):
@@ -818,7 +819,7 @@ class Handler(BaseHTTPRequestHandler):
                     rgba["R"], rgba["G"], rgba["B"] = col[lab, 0], col[lab, 1], col[lab, 2]
                     rgba["A"] = np.where(lab > 0, 255, 0).astype(np.uint8)
                     nib.save(nib.Nifti1Image(rgba, img.affine), str(dst))
-                return self._json({"url": "/files" + str(dst)})
+                return self._json({"url": file_url(dst)})
             if api == ["bundlergba"]:  # chosen TractSeg bundles → one RGBA32 NIfTI, one colour per bundle
                 src = Path(q["dir"])
                 if not self._allowed(src):
@@ -849,7 +850,7 @@ class Handler(BaseHTTPRequestHandler):
                     if rgba is None:
                         return self._err(404, "none of these bundles was found")
                     nib.save(nib.Nifti1Image(rgba, ref.affine), str(dst))
-                return self._json({"url": "/files" + str(dst) if names else None, "names": allnames,
+                return self._json({"url": file_url(dst) if names else None, "names": allnames,
                                    "colours": {n: cols[n] for n in allnames}})
             if api == ["tck"]:  # random subset of a tractogram for display (browser memory / speed)
                 src = Path(q["path"])
@@ -866,7 +867,7 @@ class Handler(BaseHTTPRequestHandler):
                         idx = np.random.default_rng(0).choice(len(sl), n, replace=False)
                         sl = [sl[i] for i in sorted(idx)]
                     save_streamlines(sl, dst)
-                return self._json({"url": "/files" + str(dst), "shown": n})
+                return self._json({"url": file_url(dst), "shown": n})
             if api == ["label_at"]:  # node name at a world position (mm)
                 import nibabel as nib
                 src = Path(q["path"])
@@ -1045,7 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
                 args = [sys.executable, "-m", "dmriplat.synb0.models", "install", name]
                 if body.get("source"):
                     args += ["--from", body["source"]]
-                r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3600)
+                r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", **NO_WINDOW, timeout=3600)
                 return self._json({"returncode": r.returncode, "output": (r.stdout + r.stderr)[-4000:]})
             return self._err(404, "unknown endpoint")
         except KeyError as exc:
@@ -1107,6 +1108,21 @@ def serve(workspace, host="127.0.0.1", port=8765, open_browser=False):
     return httpd
 
 
+def file_url(p) -> str:
+    """URL under /files/ for a file on this computer. Windows paths (C:\\Users\\…) become
+    /files/C:/Users/…, POSIX paths /files/Users/…; path_from_url() turns it back."""
+    from pathlib import PurePath
+    s = (p if isinstance(p, PurePath) else Path(p)).as_posix().lstrip("/")
+    return "/files/" + "/".join(urllib.parse.quote(x) for x in s.split("/"))
+
+
+def path_from_url(parts: list) -> Path:
+    s = "/".join(parts)
+    if re.match(r"^[A-Za-z]:(/|$)", s):     # a Windows drive: C:/Users/...
+        return Path(s)
+    return Path("/" + s)
+
+
 def _detach(argv: list, log_path: str | None) -> int:
     """Start the server again as a separate program in its own session (setsid), with its output
     appended to `log_path`, and return. It then keeps running when whatever started it exits: on
@@ -1119,7 +1135,7 @@ def _detach(argv: list, log_path: str | None) -> int:
     env = dict(os.environ, PYTHONUNBUFFERED="1")
     p = subprocess.Popen([sys.executable, "-c", "import sys; from dmriplat.gui.server import main; sys.exit(main(sys.argv[1:]))",
                           *args], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                         start_new_session=True, close_fds=True, cwd="/", env=env)
+                         start_new_session=True, close_fds=True, cwd=str(Path.home()), env=env, **NO_WINDOW)
     print(f"dmriplat GUI started in the background (pid {p.pid})" + (f"; log: {log_path}" if log_path else ""), flush=True)
     return 0
 
@@ -1143,3 +1159,7 @@ def main(argv=None) -> int:
         _log(f"could not start: {exc} (is port {a.port} used by another program, or another dmriplat already running?)")
         return 1
     return 0
+
+
+if __name__ == "__main__":   # python -m dmriplat.gui.server (the Windows launcher uses this)
+    sys.exit(main())

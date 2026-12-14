@@ -2,6 +2,17 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.25.0
+
+- **Windows installer** (`dmriplat-<version>-Windows-setup.exe`): one file to double-click, no Python or commands needed. It brings its own private Python with every library, installs for the current user without administrator rights, downloads the atlases and the TractSeg network (Synb0 optional), and adds dmriplat to the Start menu and the desktop. Upgrading closes a running dmriplat first and waits if an analysis is running; uninstalling (Settings → Apps) keeps the workspace and models. Built and smoke-tested (silent install, app answers, uninstall) by the release workflow on every tag.
+- The desktop icon runs `dmriplat.gui.launch`: it starts the app in the background if needed and opens it in the browser; a second click just opens the page. If the app cannot start, a message says where its log is.
+- On Windows, the app's jobs and installs no longer open console windows.
+- `python -m dmriplat.gui.server` works (it had no entry point).
+- **Windows: images and reports did not load in the app** (viewer, bundles, the QA report tab). File links were built from `/`-separated paths, so `C:\Users\…` became an invalid address; both the app and its server now convert Windows paths (`/files/C:/Users/…`). Found while writing the tutorial; covered by a new test.
+- **Tutorial** ([docs/TUTORIAL.md](docs/TUTORIAL.md)): from installation to results for people new to diffusion MRI, with screenshots, a public sample scan (OpenNeuro ds001226), exercises, using your own data and troubleshooting. Linked from the README.
+- Connectome tab: graph measures have plain names with an explanation on hover (ⓘ), whole numbers without decimals, and no longer print raw data for the "binary" and "units" entries.
+- Messages that said "Applications folder" now also say where to find dmriplat on Windows.
+
 ## 0.24.1
 
 First test on a real Windows computer (Windows 11, Intel, Python 3.12).

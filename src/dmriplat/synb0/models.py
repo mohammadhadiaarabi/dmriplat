@@ -8,6 +8,8 @@ Centre, see TEMPLATE_NOTICE), converts the networks to ONNX with the restricted 
 
 from __future__ import annotations
 
+from .._subproc import NO_WINDOW
+
 import argparse
 import hashlib
 import shutil
@@ -197,14 +199,14 @@ def main(argv=None) -> int:
             out = install_kernels()
         elif a.name == "greedy":
             import subprocess
-            subprocess.run([sys.executable, "-m", "pip", "install", "picsl_greedy>=1.4"], check=True)
+            subprocess.run([sys.executable, "-m", "pip", "install", "picsl_greedy>=1.4"], check=True, **NO_WINDOW)
             out = Path(sys.prefix)
         elif a.name == "cerebellum":
             from ..cerebellum import install as cb_install
             out = cb_install()
         elif a.name == "brainchop":
             import subprocess
-            subprocess.run([sys.executable, "-m", "pip", "install", "brainchop>=1.1"], check=True)
+            subprocess.run([sys.executable, "-m", "pip", "install", "brainchop>=1.1"], check=True, **NO_WINDOW)
             out = Path(sys.prefix)
         elif a.name == "t1template":
             from ..t1seg import install_templates

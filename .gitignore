@@ -19,3 +19,5 @@ src/dmriplat/_kernels_src/target/
 *.tck
 *.trk
 dmriplat_workspace/
+installer/windows/build/
+installer/windows/dist/

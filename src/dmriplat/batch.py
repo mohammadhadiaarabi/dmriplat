@@ -17,6 +17,7 @@ guess is wrong, give a ``--manifest`` table (tab-separated: subject, dwi, t1, re
 
 from __future__ import annotations
 
+from ._subproc import NO_WINDOW
 import argparse
 import csv
 import json
@@ -314,7 +315,7 @@ def run_batch(subjects: list[Subject], out: Path, extra: list[str], jobs: int, t
         lf = open(logs / f"{s.id}.log", "w", encoding="utf-8")
         lf.write("$ " + " ".join(cmd) + "\n\n")
         lf.flush()
-        p = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        p = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env, start_new_session=True, **NO_WINDOW)
         running[s.id] = (p, time.time(), lf)
         rows[s.id] = {"status": "running", "log": str(logs / f"{s.id}.log")}
         _write_status(status_path, rows)

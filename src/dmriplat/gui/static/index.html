@@ -189,11 +189,15 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const api = async (p, o) => {
   let r;
   try { r = await fetch(p, o); }
-  catch (e) { throw new Error('The dmriplat server is not responding. It may have stopped: open dmriplat again from your Applications folder, then reload this page. (Log: ~/dmriplat_workspace/gui.log)'); }
+  catch (e) { throw new Error('The dmriplat server is not responding. It may have stopped: open dmriplat again (Start menu or desktop on Windows, Applications folder on a Mac), then reload this page. Its messages are in dmriplat_workspace\\gui.log in your user folder.'); }
   const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
 const post = (p, b) => api(p, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fileUrl = p => '/files' + p.split('/').map(encodeURIComponent).join('/');
+// a file on this computer -> its /files/ URL; Windows paths (C:\Users\…) become /files/C:/Users/…
+const fileUrl = p => { if (String(p).startsWith('/files/')) return p;
+  const s = String(p).replace(/\\/g, '/').replace(/^\/+/, '');
+  return '/files/' + s.split('/').map(encodeURIComponent).join('/'); };
+const baseName = p => String(p).split(/[\\/]/).pop();
 let WS = {subjects: {}, jobs: {}}, SEL = null, RES = null, nv = null, PARC = null;
 
 // ------------------------------------------------------------------ tabs
@@ -605,7 +609,7 @@ async function initViewer() {
   $('#vOver').innerHTML = ov.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join('');
   const tr = [['', 'none']];
   Object.entries(RES.tractograms || {}).forEach(([k, p]) => tr.push([p, k]));
-  Object.entries(RES.autotrack || {}).forEach(([k, a]) => a.bundles.forEach(p => tr.push([p, 'AutoTrack ' + k + ': ' + p.split('/').pop()])));
+  Object.entries(RES.autotrack || {}).forEach(([k, a]) => a.bundles.forEach(p => tr.push([p, 'AutoTrack ' + k + ': ' + baseName(p)])));
   $('#vTract').innerHTML = tr.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join('');
   $('#vConn').innerHTML = '<option value="">none</option>' + (RES.connectome ? RES.connectome.atlases.map(a => `<option>${esc(a)}</option>`).join('') : '');
   await loadBase();
@@ -619,7 +623,7 @@ async function loadBase() {
   if (/colourFA|tissue_rgb/.test(url)) u = (await api('/api/rgb?path=' + encodeURIComponent(url))).url;
   await nv.loadVolumes([{url: u, colormap: $('#vCmap').value}]);
   nv.setSliceType(nv.sliceTypeMultiplanar);
-  $('#vstatus').textContent = url.split('/').pop();
+  $('#vstatus').textContent = baseName(url);
   if ($('#vOver').value) loadOverlay();
 }
 async function loadOverlay() {
@@ -655,7 +659,7 @@ async function loadTract() {
   const sub = await api(`/api/tck?path=${encodeURIComponent(p)}&n=${$('#vTn').value}`);
   await nv.loadMeshes([{url: sub.url, rgba255: [255, 255, 255, 255]}]);
   try { nv.setMeshProperty(nv.meshes[0].id, 'fiberColor', 'Local'); } catch (e) {}
-  $('#vstatus').textContent = p.split('/').pop() + ` — ${sub.shown} random streamlines; best seen in 3D`;
+  $('#vstatus').textContent = baseName(p) + ` — ${sub.shown} random streamlines; best seen in 3D`;
 }
 async function loadConn() {
   const a = $('#vConn').value;
@@ -809,9 +813,20 @@ async function drawMatrix() {
   ctx.putImageData(img, 0, 0);
   cv.onmousemove = e => { const r = cv.getBoundingClientRect(); const j = Math.floor((e.clientX - r.left) / r.width * n), i = Math.floor((e.clientY - r.top) / r.height * n);
     if (i >= 0 && j >= 0 && i < n && j < n) $('#cHover').textContent = `${d.nodes[i].name} ↔ ${d.nodes[j].name}: ${(+M[i][j]).toPrecision(4)}`; };
-  const g = d.graph, fmt = x => typeof x === 'number' ? (+x).toPrecision(4) : esc(JSON.stringify(x));
-  $('#cG').innerHTML = `<table>${Object.entries(g).filter(([k]) => k !== 'split_half_reliability').map(([k, v]) => Array.isArray(v) ? `<tr><td>${esc(k)}</td><td title="${esc(v.join(', '))}">${v.length}${v.length ? ' (hover for names)' : ''}</td></tr>` : `<tr><td>${esc(k)}</td><td>${fmt(v)}</td></tr>`).join('')}
-    ${g.split_half_reliability ? `<tr><td>split-half edge r (full size)</td><td>${g.split_half_reliability.edge_r_full_tractogram_estimate}</td></tr><tr><td>split-half strength r</td><td>${g.split_half_reliability.node_strength_r}</td></tr>` : ''}</table>`;
+  const g = d.graph, fmt = x => typeof x === 'number' ? (Number.isInteger(x) ? String(x) : (+x).toPrecision(4)) : esc(JSON.stringify(x));
+  const GL = {nodes: ['regions', 'Brain regions (nodes) in this atlas.'], density: ['density', 'Share of all possible region pairs that are connected (0–1).'],
+    characteristic_path_length: ['path length', 'Average shortest path between regions; shorter = more integrated network (units: see the units note).'],
+    global_efficiency: ['global efficiency', 'Average of 1/path length: how easily information can travel across the whole network.'],
+    mean_clustering: ['clustering', 'How often a region’s neighbours are also connected to each other (local segregation).'],
+    modularity_Q: ['modularity', 'How well the network splits into separate communities (higher = more modular).'], n_modules: ['communities', 'Number of communities found.'],
+    assigned_streamline_fraction: ['streamlines assigned', 'Share of streamlines whose two ends both reached a region.'],
+    nodes_without_connections: ['regions without connections', ''], nodes_outside_dwi_coverage: ['regions outside the scan', 'Regions the diffusion scan did not cover (often the top or bottom of the brain).'],
+    unconnected_nodes_within_coverage: ['unconnected regions inside the scan', 'Should be 0; otherwise check those regions.']};
+  const units = (g.units && typeof g.units === 'object') ? g.units : {};
+  $('#cG').innerHTML = `<table>${Object.entries(g).filter(([k, v]) => k !== 'split_half_reliability' && (Array.isArray(v) || typeof v !== 'object' || v === null)).map(([k, v]) => {
+      const [lab, tip] = GL[k] || [k.replace(/_/g, ' '), '']; const t = esc([tip, units[k]].filter(Boolean).join(' '));
+      return Array.isArray(v) ? `<tr><td title="${t}">${esc(lab)}</td><td title="${esc(v.join(', '))}">${v.length}${v.length ? ' (hover for names)' : ''}</td></tr>` : `<tr><td title="${t}">${esc(lab)}${t ? ' <span class="muted">ⓘ</span>' : ''}</td><td>${fmt(v)}</td></tr>`; }).join('')}
+    ${g.split_half_reliability ? `<tr><td title="Agreement of the connections between two halves of the streamlines (1 = identical): how reproducible this connectome is.">reliability, connections (split-half r) <span class="muted">ⓘ</span></td><td>${g.split_half_reliability.edge_r_full_tractogram_estimate}</td></tr><tr><td title="The same for each region's total connection strength.">reliability, region strength (split-half r) <span class="muted">ⓘ</span></td><td>${g.split_half_reliability.node_strength_r}</td></tr>` : ''}</table>`;
   const st = d.nodal.strength.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 12);
   $('#cH').innerHTML = `<table><tr><th>node</th><th>strength</th><th>betweenness</th><th>module</th></tr>${st.map(([v, i]) => `<tr><td>${esc(d.nodes[i].name)}</td><td>${v.toPrecision(4)}</td><td>${d.nodal.betweenness[i].toPrecision(3)}</td><td>${d.nodal.module[i]}</td></tr>`).join('')}</table>`;
 }
@@ -914,7 +929,7 @@ $('#quitBtn').onclick = async () => {
     r = await fetch('/api/shutdown', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"force": true}'});
   }
   document.body.innerHTML = '<div style="padding:60px;font:16px system-ui;color:#ccc">dmriplat has stopped. ' +
-    'Start it again from Applications → dmriplat (or <code>dmri-gui</code>). You can close this tab.</div>';
+    'Start it again from the dmriplat icon (Start menu or desktop on Windows, Applications on a Mac) or with <code>dmri-gui</code>. You can close this tab.</div>';
 };
 refreshStatus(); refreshSubjects().then(() => { const first = Object.keys(WS.subjects)[0]; if (first) selectSubject(first); });
 </script>

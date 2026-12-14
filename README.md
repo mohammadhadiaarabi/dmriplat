@@ -10,9 +10,13 @@ tracks bundles, builds connectomes, and writes an interactive QA report you open
 browser. No FSL, FreeSurfer, MRtrix or MATLAB installation is needed: everything is
 implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUDA).
 
+> **New here? Follow the [step-by-step tutorial](docs/TUTORIAL.md)**: install, download a sample
+> scan, plan the analysis in plain words, run it and read the results. No diffusion MRI or
+> programming knowledge needed.
+
 > **Status: beta (0.x).** Tested on OpenNeuro ds001226, AOMIC-PIOP2 and synthetic data, on
-> macOS (Apple silicon) and Linux. Windows is not tested yet. Please check the QA report of
-> every subject, and [report problems](https://github.com/mohammadhadiaarabi/dmriplat/issues).
+> macOS (Apple silicon), Windows 11 (Intel) and Linux. Please check the QA report of every
+> subject, and [report problems](https://github.com/mohammadhadiaarabi/dmriplat/issues).
 
 ![Advice for this data in the Run tab](docs/images/gui_advice.png)
 
@@ -37,7 +41,21 @@ implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUD
    administrator password. You need Python 3.10–3.13 (python.org, Anaconda/Miniconda or Homebrew).
 3. Open **dmriplat** from `~/Applications`. The app runs in your browser, only on your computer.
 
-### Linux, Windows (experimental) or any Python ≥ 3.10
+### Windows 10 and 11 (64-bit)
+
+1. From the [latest release](https://github.com/mohammadhadiaarabi/dmriplat/releases/latest),
+   download the file ending in **`-Windows-setup.exe`** and double-click it.
+2. Windows may show **"Windows protected your PC"**, because the installer is not code-signed.
+   Click **More info** → **Run anyway**.
+3. Follow the installer (no administrator rights needed). It downloads the atlases and the
+   TractSeg network, about 450 MB, once.
+4. Open **dmriplat** from the desktop or the Start menu: it opens in your browser.
+
+To upgrade, run the newer installer: it closes a running dmriplat first (it waits if an analysis
+is running). To remove it: Settings → Apps → dmriplat → Uninstall; your workspace
+(`dmriplat_workspace`) and downloaded models (`.dmriplat`) in your user folder are kept.
+
+### Linux, or any Python ≥ 3.10
 
 ```bash
 python -m pip install "dmriplat[tractseg,fastreg] @ git+https://github.com/mohammadhadiaarabi/dmriplat"
@@ -120,6 +138,7 @@ For teaching and for papers, the report also has:
 
 ## Documentation
 
+* [Tutorial](docs/TUTORIAL.md): step by step for beginners, with screenshots and exercises.
 * [Manual](docs/MANUAL.md): every step, its options, how each method was validated, and known limits.
 * [Changelog](CHANGELOG.md)
 * `<command> -h` for any `dmri-*` command.

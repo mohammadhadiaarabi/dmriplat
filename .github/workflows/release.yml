@@ -1,8 +1,8 @@
 name: release
 
 # Push a tag such as v0.22.0 (GitHub Desktop: History → right-click the commit → Create Tag,
-# then Push) and this builds the Python wheel, the source archive and the macOS installer and
-# attaches them to a GitHub Release.
+# then Push) and this builds the Python wheel, the source archive, the macOS installer and the
+# Windows installer (.exe) and attaches them to a GitHub Release.
 on:
   push:
     tags: ["v*"]
@@ -46,6 +46,46 @@ jobs:
           files: dist/*
           generate_release_notes: true
           body: |
+            **Windows:** download the file ending in `-Windows-setup.exe` and double-click it. Windows may show "Windows protected your PC" (the installer is not code-signed): click **More info** → **Run anyway**.
             **macOS:** download the file ending in `-macOS.zip`, unzip it, right-click **Install dmriplat.command** → Open.
             **Linux / other:** `python -m pip install dmriplat-*.whl`, then `dmri-models install all` and `dmri-gui --open`.
             See [CHANGELOG.md](CHANGELOG.md) for what changed.
+
+  windows-installer:
+    needs: build                 # the release exists and the tests passed
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build the Windows installer
+        shell: pwsh
+        run: ./installer/windows/build.ps1 -HostPython python
+      - name: Install it silently, start the app, check it answers, uninstall
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem installer/windows/dist/*.exe).FullName
+          Start-Process $exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOMODELS=1", "/TASKS=desktopicon" -Wait
+          $app = "$env:LOCALAPPDATA\Programs\dmriplat"
+          & "$app\python\python.exe" -c "import dmriplat; print('installed', dmriplat.__version__)"
+          if ($LASTEXITCODE -ne 0) { throw "the installed Python does not import dmriplat" }
+          # wait for the launcher only (Start-Process -Wait would also wait for the server it starts)
+          $l = Start-Process "$app\python\pythonw.exe" -ArgumentList "-m", "dmriplat.gui.launch", "--no-browser" -PassThru
+          $l.WaitForExit(120000) | Out-Null
+          $s = Invoke-RestMethod http://127.0.0.1:8765/api/status
+          Write-Host "app running: version $($s.version)"
+          Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/shutdown -ContentType application/json -Body "{}"
+          Start-Sleep 3
+          Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmriplat-windows
+          path: installer/windows/dist/*.exe
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/windows/dist/*.exe
