@@ -98,7 +98,7 @@ def install(names=("schaefer-100-7", "schaefer-200-7", "schaefer-400-7", "tian-s
             if not (d / fname).exists():
                 log(f"downloading {fname}")
                 urllib.request.urlretrieve(url, d / fname)
-    (d / "NOTICE.txt").write_text(NOTICE)
+    (d / "NOTICE.txt").write_text(NOTICE, encoding="utf-8")
     return d
 
 
@@ -115,7 +115,7 @@ def _load_part(name: str, d: Path):
     img_name = [k for k in f if k.endswith((".nii", ".nii.gz"))][0]
     img = nib.load(str(d / img_name))
     lab = np.rint(np.asarray(img.dataobj)).astype(int)
-    txt = (d / [k for k in f if k.endswith(".txt")][0]).read_text().splitlines()
+    txt = (d / [k for k in f if k.endswith(".txt")][0]).read_text(encoding="utf-8").splitlines()
     if name.startswith("schaefer"):
         names = {int(ln.split()[0]): ln.split()[1] for ln in txt if ln.strip()}
         meta = {}

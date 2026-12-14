@@ -64,8 +64,8 @@ def install(source: Path | None = None, directory: Path | None = None, template:
     if "conv_5.weight" not in w or w["conv_5.weight"].shape[0] != 72:
         raise ValueError(f"{wfile.name} is not the 72-bundle TractSeg segmentation network")
     build_onnx(w, d / "tractseg_bundles.onnx")
-    (d / "NOTICE.txt").write_text(NOTICE)
+    (d / "NOTICE.txt").write_text(NOTICE, encoding="utf-8")
     sha = hashlib.sha256(wfile.read_bytes()).hexdigest()
-    (d / "weights.sha256").write_text(f"{sha}  {wfile.name}\n")
+    (d / "weights.sha256").write_text(f"{sha}  {wfile.name}\n", encoding="utf-8")
     log(f"TractSeg installed in {d} (weights sha256 {sha[:16]}…)")
     return d

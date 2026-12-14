@@ -65,7 +65,7 @@ class Response:
 
     def save(self, path) -> None:
         """MRtrix response-file format (readable by its dwi2fod)."""
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write("# Shells: " + ",".join(f"{b:g}" for b in np.round(self.shells)) + "\n")
             f.write("# written by dmriplat\n")
             for row in self.coefs:
@@ -74,7 +74,7 @@ class Response:
     @classmethod
     def load(cls, path) -> "Response":
         shells, rows = None, []
-        for line in open(path):
+        for line in open(path, encoding="utf-8"):
             line = line.strip()
             if line.startswith("#"):
                 if line.lower().startswith("# shells:"):

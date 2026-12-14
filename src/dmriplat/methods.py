@@ -47,7 +47,7 @@ def _load(p, out_dir) -> dict:
     if q is None:
         return {}
     try:
-        return json.loads(q.read_text())
+        return json.loads(q.read_text(encoding="utf-8"))
     except Exception:
         return {}
 
@@ -87,7 +87,7 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
 
     `summary` is the pipeline summary (the content of pipeline.json), read from out_dir if omitted."""
     out_dir = Path(out_dir)
-    pj = summary if summary is not None else json.loads((out_dir / "pipeline.json").read_text())
+    pj = summary if summary is not None else json.loads((out_dir / "pipeline.json").read_text(encoding="utf-8"))
     st = pj.get("steps", {})
     S: list[tuple[str, list[str]]] = []
 
@@ -204,7 +204,7 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
         js = sorted(_resolve(mdir, out_dir).glob("*_micro.json")) + sorted(_resolve(mdir, out_dir).glob("*.json"))
         for j in js:
             try:
-                d = json.loads(j.read_text())
+                d = json.loads(j.read_text(encoding="utf-8"))
             except Exception:
                 continue
             if "plan" in d:
@@ -401,7 +401,7 @@ def write_methods(out_dir, summary: dict | None = None) -> Path:
     out_dir = Path(out_dir)
     m = build_methods(out_dir, summary)
     p = out_dir / "METHODS.md"
-    p.write_text(m["markdown"])
+    p.write_text(m["markdown"], encoding="utf-8")
     return p
 
 
@@ -412,7 +412,7 @@ def main(argv=None):
     ap.add_argument("out_dir", help="the subject's output folder (contains pipeline.json)")
     a = ap.parse_args(argv)
     p = write_methods(a.out_dir)
-    print(p.read_text())
+    print(p.read_text(encoding="utf-8"))
     print(f"\nwritten: {p}")
 
 

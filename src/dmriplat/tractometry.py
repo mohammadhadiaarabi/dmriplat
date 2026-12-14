@@ -246,7 +246,7 @@ def run_tractometry(out_dir, maps: dict, *, tractseg_dir=None, autotrack_dir=Non
         td = Path(tractseg_dir)
         seg_img = nib.load(str(td / "bundle_segmentations.nii.gz"))
         seg = np.asarray(seg_img.dataobj)
-        names = (td / "bundle_names.txt").read_text().split()
+        names = (td / "bundle_names.txt").read_text(encoding="utf-8").split()
         pk = nib.load(str(peaks_path))
         vec = np.asarray(pk.dataobj, np.float32)
         vec = vec.reshape(vec.shape[:3] + (-1, 3))
@@ -268,7 +268,7 @@ def run_tractometry(out_dir, maps: dict, *, tractseg_dir=None, autotrack_dir=Non
     at_flags = {}
     if autotrack_dir and (Path(autotrack_dir) / "autotrack.json").exists():
         try:
-            at_flags = json.loads((Path(autotrack_dir) / "autotrack.json").read_text()).get("flagged", {}) or {}
+            at_flags = json.loads((Path(autotrack_dir) / "autotrack.json").read_text(encoding="utf-8")).get("flagged", {}) or {}
         except (OSError, ValueError):
             at_flags = {}
     if autotrack_dir:
@@ -304,7 +304,7 @@ def run_tractometry(out_dir, maps: dict, *, tractseg_dir=None, autotrack_dir=Non
                             for k, v in p["values"].items()}}
         log(f"  {name}: {len(s)} streamlines, " + ", ".join(
             f"{k} {np.nanmean(v):.3g}" for k, v in list(p["values"].items())[:3] if np.isfinite(v).any()))
-    with open(out / "profiles.tsv", "w") as f:
+    with open(out / "profiles.tsv", "w", encoding="utf-8") as f:
         f.write("bundle\tnode\tmetric\tvalue\tstreamlines\tok\n")
         for r in rows:
             ok = int(np.isfinite(r[3]) and r[4] >= RELIABLE_STREAMLINES)
@@ -317,18 +317,18 @@ def run_tractometry(out_dir, maps: dict, *, tractseg_dir=None, autotrack_dir=Non
             + ", ".join(f"{b} ({n} empty, {c} low)" for b, (n, c) in list(flagged.items())[:8])
             + (" …" if len(flagged) > 8 else ""))
     for k in M:
-        with open(out / f"profiles_{k}.csv", "w") as f:
+        with open(out / f"profiles_{k}.csv", "w", encoding="utf-8") as f:
             f.write("bundle," + ",".join(f"n{j}" for j in range(n_nodes)) + "\n")
             for name in cores:
                 v = {r[1]: r[3] for r in rows if r[0] == name and r[2] == k}
                 f.write(name + "," + ",".join("" if not np.isfinite(v[j]) else f"{v[j]:.6g}" for j in range(n_nodes)) + "\n")
     (out / "cores.json").write_text(json.dumps({"to_mni": None if to_mni is None else np.asarray(to_mni).tolist(),
-                                                "cores_world_mm": cores}) + "\n")
+                                                "cores_world_mm": cores}) + "\n", encoding="utf-8")
     rep = {"nodes": n_nodes, "metrics": list(M), "bundles": summary, "source": "tractseg" if tractseg_dir else "autotrack",
            "seconds": round(time.time() - t0, 1),
            "method": "AFQ-style cleaning and core (Yeatman 2012), BUAN-style point-to-node assignment (Chandio 2020), "
                      "Gaussian Mahalanobis weights"}
-    (out / "tractometry.json").write_text(json.dumps(rep, indent=2) + "\n")
+    (out / "tractometry.json").write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
     try:
         figure(out, title=f"Streamline tract profiles ({Path(out).name})")
     except Exception as exc:  # the figure never blocks the numbers
@@ -339,7 +339,7 @@ def run_tractometry(out_dir, maps: dict, *, tractseg_dir=None, autotrack_dir=Non
 def read_profiles(path) -> dict:
     """profiles.tsv → {(bundle, metric): (n,) array}."""
     d = {}
-    lines = Path(path).read_text().splitlines()[1:]
+    lines = Path(path).read_text(encoding="utf-8").splitlines()[1:]
     for ln in lines:
         b, j, m, v = ln.split("\t")[:4]
         d.setdefault((b, m), {})[int(j)] = float(v) if v else np.nan
@@ -387,12 +387,12 @@ def figure(out_dir, metrics=None, title: str = "Tract profiles") -> Path:
 def group(dirs, out_path, subjects=None) -> Path:
     """Stack subjects' profiles.tsv into one long table with a ``subject`` column."""
     out = Path(out_path)
-    with open(out, "w") as f:
+    with open(out, "w", encoding="utf-8") as f:
         f.write("subject\tbundle\tnode\tmetric\tvalue\tstreamlines\tok\n")
         for i, d in enumerate(dirs):
             p = Path(d) / "profiles.tsv" if Path(d).is_dir() else Path(d)
             sid = subjects[i] if subjects else next((x for x in p.parts if x.startswith("sub-")), f"s{i + 1}")
-            for ln in p.read_text().splitlines()[1:]:
+            for ln in p.read_text(encoding="utf-8").splitlines()[1:]:
                 if ln.count("\t") == 4:          # files from 0.15.0 have no ok column
                     n = ln.split("\t")
                     ln += "\t" + str(int(bool(n[3]) and int(n[4]) >= RELIABLE_STREAMLINES))

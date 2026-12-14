@@ -368,7 +368,7 @@ def run_sdc(main: str | Path, reverse: str | Path | None, out_dir: str | Path, *
         "levels": est.history,
         "findings": [f.to_dict() for f in findings],
     }
-    paths["report"].write_text(json.dumps(report, indent=2) + "\n")
+    paths["report"].write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     write_provenance(paths["dwi"], "susceptibility_correction",
                      [str(main), str(reverse if reverse is not None else t1)],
                      {"reference": reference, "pe_axis": "ijk"[p], "polarities": pol,

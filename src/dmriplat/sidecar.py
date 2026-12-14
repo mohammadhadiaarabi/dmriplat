@@ -114,7 +114,7 @@ def read_acquisition(json_path: Path | None = None, *, pe_dir: str | None = None
     meta: dict = {}
     if json_path is not None:
         try:
-            meta = json.loads(Path(json_path).read_text())
+            meta = json.loads(Path(json_path).read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             info.findings.append(Finding("warning", "sidecar_unreadable",
                                          f"Could not read sidecar {Path(json_path).name}: {exc}"))

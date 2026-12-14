@@ -36,7 +36,7 @@ GAMMA_HZ_PER_T = 42.576e6
 # ----------------------------------------------------------------------------- reading
 def _sidecar(p: Path) -> dict:
     j = Path(str(p).replace(".nii.gz", ".json").replace(".nii", ".json"))
-    return json.loads(j.read_text()) if j.exists() else {}
+    return json.loads(j.read_text(encoding="utf-8")) if j.exists() else {}
 
 
 def find_fieldmap(dwi: Path) -> dict | None:
@@ -391,5 +391,5 @@ def run_fieldmap(dwi, fmap: dict, out_dir, *, bval=None, sidecar=None, pe_dir=No
     save(r["disp_mm"], paths["displacement_mm"].name)
     mag = r["magnitude"] * (np.percentile(r["corrected_b0"], 99) / max(np.percentile(r["magnitude"], 99), 1e-9))
     save(np.stack([r["corrected_b0"], mag], -1), paths["b0_pair"].name)
-    paths["report"].write_text(json.dumps(r["report"], indent=2) + "\n")
+    paths["report"].write_text(json.dumps(r["report"], indent=2) + "\n", encoding="utf-8")
     return {k: str(v) for k, v in paths.items()} | {"report_data": r["report"]}

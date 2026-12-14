@@ -76,13 +76,13 @@ class ImportResult:
             "bval": out / f"{stem}.bval",
             "bvec": out / f"{stem}.bvec",
         }
-        paths["report"].write_text(json.dumps(self.report(), indent=2, ensure_ascii=False) + "\n")
+        paths["report"].write_text(json.dumps(self.report(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         self.gradients.save_mrtrix(paths["grad_mrtrix"])
         self.gradients.save_fsl(paths["bval"], paths["bvec"], self.image.affine)
         line = self.acquisition.topup_line(self.image.affine)
         if line:
             paths["acqparams"] = out / f"{stem}_acqparams.txt"
-            paths["acqparams"].write_text(line + "\n")
+            paths["acqparams"].write_text(line + "\n", encoding="utf-8")
         return {k: str(v) for k, v in paths.items()}
 
 

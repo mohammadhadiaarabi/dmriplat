@@ -132,7 +132,7 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "new":
         from . import preset
-        Path(a.out).write_text(dump_workflow(preset(a.preset), with_defaults=True))
+        Path(a.out).write_text(dump_workflow(preset(a.preset), with_defaults=True), encoding="utf-8")
         print(f"wrote {a.out}: edit it (change parameters, add or remove [[step]] blocks), then: "
               f"dmri-workflow run {a.out} <dwi> -o <out>")
         return 0

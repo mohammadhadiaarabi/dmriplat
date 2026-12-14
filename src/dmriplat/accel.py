@@ -205,7 +205,7 @@ def available_memory_gb() -> float:
     except Exception:
         pass
     try:
-        for line in open("/proc/meminfo"):
+        for line in open("/proc/meminfo", encoding="utf-8"):
             if line.startswith("MemAvailable:"):
                 return int(line.split()[1]) * 1024 / 1e9
     except OSError:
@@ -213,7 +213,7 @@ def available_memory_gb() -> float:
     try:
         import re
         import subprocess
-        out = subprocess.check_output(["vm_stat"], text=True)
+        out = subprocess.check_output(["vm_stat"], text=True, encoding="utf-8", errors="replace")
         page = int(re.search(r"page size of (\d+)", out).group(1))
         pages = sum(int(re.search(rf"{k}:\s+(\d+)", out).group(1)) for k in
                     ("Pages free", "Pages inactive", "Pages purgeable", "Pages speculative") if re.search(k, out))

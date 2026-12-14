@@ -112,7 +112,7 @@ def run(in_path, out_path, bval_path=None, sidecar=None, mode: str = "auto", log
 
     img = nib.load(str(in_path))
     data = np.asarray(img.dataobj, np.float32)
-    meta = json.loads(Path(sidecar).read_text()) if sidecar and Path(sidecar).exists() else {}
+    meta = json.loads(Path(sidecar).read_text(encoding="utf-8")) if sidecar and Path(sidecar).exists() else {}
     ax = slice_axis(meta)
     bv = np.loadtxt(str(bval_path)) if bval_path else np.zeros(data.shape[3])
     b0 = data[..., bv < 50].mean(-1) if (bv < 50).any() else data.mean(-1)

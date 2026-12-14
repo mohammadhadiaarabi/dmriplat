@@ -291,8 +291,13 @@ def _nbytes(o) -> int:
 
 def _peak_rss_gb() -> float:
     """Peak resident memory of this process (ru_maxrss: bytes on macOS, KiB on Linux)."""
-    import resource
     import sys
+    try:
+        import resource
+    except ImportError:   # Windows: no resource module; psutil gives the peak working set there
+        import psutil
+        mi = psutil.Process().memory_info()
+        return getattr(mi, "peak_wset", mi.rss) / 1e9
     r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return r / 1e9 if sys.platform == "darwin" else r * 1024 / 1e9
 
@@ -318,7 +323,7 @@ def worker_gb(ctx: dict) -> float:
     # memory to 109 MB
     est = WORKER_BASE_GB + 1.3 * data
     try:
-        cal = json.loads(_calibration_file().read_text())
+        cal = json.loads(_calibration_file().read_text(encoding="utf-8"))
         if 0.5 <= data / max(cal["data_gb"], 1e-9) <= 2.0:
             est = max(est, 1.1 * cal["peak_gb"])
     except Exception:
@@ -336,7 +341,7 @@ def _record_peak(results, ctx) -> float | None:
     try:
         f = _calibration_file()
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({"peak_gb": p, "data_gb": _nbytes(ctx) / 1e9}))
+        f.write_text(json.dumps({"peak_gb": p, "data_gb": _nbytes(ctx) / 1e9}), encoding="utf-8")
     except OSError:
         pass
     return p
@@ -575,7 +580,7 @@ def run_autotrack(peaks_path, qa_path, out_dir, *, atlas_path, template_path, tr
     skip = {}
     if prog_path.exists() and not restart:
         try:
-            prog = json.loads(prog_path.read_text())
+            prog = json.loads(prog_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             prog = {}
         if prog.get("key") == key:
@@ -593,7 +598,7 @@ def run_autotrack(peaks_path, qa_path, out_dir, *, atlas_path, template_path, tr
             save_streamlines(r.streamlines, out / f"{r.name}.tck")
         progress["bundles"][r.name] = r.stats
         tmp = prog_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(progress, indent=1) + "\n")
+        tmp.write_text(json.dumps(progress, indent=1) + "\n", encoding="utf-8")
         tmp.replace(prog_path)
 
     res = autotrack(vec, metric, mask, pk_img.affine, atlas, warp, tracts, prm, loaded, log,
@@ -612,7 +617,7 @@ def run_autotrack(peaks_path, qa_path, out_dir, *, atlas_path, template_path, tr
                "flagged": flags, "low": low}
     for r in res:
         summary["bundles"][r.name] = r.stats
-    (out / "autotrack.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (out / "autotrack.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     rows = ["bundle\t" + "\t".join(["streamlines", "tolerance_mm", "mean_length_mm", "volume_ml"] +
                                    [f"mean_{k}" for k in loaded] + ["flag"])]
     for r in res:
@@ -620,7 +625,7 @@ def run_autotrack(peaks_path, qa_path, out_dir, *, atlas_path, template_path, tr
         rows.append("\t".join([r.name] + [str(s.get(k, "")) for k in
                                           ["streamlines", "tolerance_mm", "mean_length_mm", "volume_ml"] +
                                           [f"mean_{k}" for k in loaded]] + ["; ".join(s.get("flags", []))]))
-    (out / "autotrack_stats.tsv").write_text("\n".join(rows) + "\n")
+    (out / "autotrack_stats.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     return {"summary": summary, "results": res, "warp": warp}
 
 
@@ -660,5 +665,5 @@ def main(argv=None) -> int:
                       tracts="" if a.tracts == "all" else a.tracts, mask_path=a.mask, params=prm, maps=maps,
                       log=lambda m: print(m, file=sys.stderr), workers=a.workers, restart=a.restart)
     print(json.dumps(r["summary"]["registration"]))
-    print((Path(a.out) / "autotrack_stats.tsv").read_text())
+    print((Path(a.out) / "autotrack_stats.tsv").read_text(encoding="utf-8"))
     return 0

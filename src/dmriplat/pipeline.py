@@ -58,7 +58,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
                "updated": time.strftime("%Y-%m-%d %H:%M:%S"), "running": current, "timings_s": timings,
                "minutes_so_far": round((time.time() - t_start) / 60, 1)}
         tmp = progress_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(rec, indent=2) + "\n")
+        tmp.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
         tmp.replace(progress_path)
 
     def timed(name, fn):
@@ -84,7 +84,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
         adv = advise_files(dwi, bval=paths["bval"], bvec=paths["bvec"], sidecar=sidecar, reverse=reverse,
                            fieldmap=fieldmap, t1=t1)
         steps["advice"] = adv
-        (work / "advice.json").write_text(json.dumps(adv, indent=2) + "\n")
+        (work / "advice.json").write_text(json.dumps(adv, indent=2) + "\n", encoding="utf-8")
         log(f"  acquisition: {adv['summary']}")
         for it in adv["items"]:
             if it["level"] in ("caution", "not possible"):
@@ -123,7 +123,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
                             "residual": str(work / "denoise_residual.nii.gz"), "input": str(current)}
         current = target
     # 3. Gibbs ringing
-    meta = json.loads(side.read_text()) if side else {}
+    meta = json.loads(side.read_text(encoding="utf-8")) if side else {}
     from .sidecar import partial_fourier
     pf = partial_fourier(meta.get("PartialFourier"))
     do_gibbs = degibbs is True or (degibbs == "auto" and not (pf is not None and pf < 1))
@@ -251,7 +251,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
                 res = run_track(vec, met, brain, im.affine, TrackingParams(n_tracts=track))
                 p = out / "TRACTOGRAPHY" / f"{stem}_{name}.tck"
                 save_streamlines(res.streamlines, p)
-                (out / "TRACTOGRAPHY" / f"{stem}_{name}.json").write_text(json.dumps(res.stats, indent=2) + "\n")
+                (out / "TRACTOGRAPHY" / f"{stem}_{name}.json").write_text(json.dumps(res.stats, indent=2) + "\n", encoding="utf-8")
                 return {"tck": str(p), "stats": res.stats}
             steps["tracking"][name] = timed(f"tractography ({name})", _do)
     if tractseg and peaks_files:
@@ -369,7 +369,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
     summary = {"input": str(dwi), "steps": steps, "timings_s": timings, "compute_device": describe(),
                "total_minutes": round((time.time() - t_start) / 60, 1),
                "preprocessed": str(final / f"{stem}_preproc.nii.gz")}
-    (out / "pipeline.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (out / "pipeline.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     # 8. QA report
     from .qa import build_report
     pdf = timed("QA report", lambda: build_report(out, summary, imp, tens["fit"], formats=report_formats))
@@ -380,7 +380,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
         log(f"methods text: {summary['methods']}")
     except Exception as exc:
         log(f"[WARNING] could not write METHODS.md: {exc}")
-    (out / "pipeline.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (out / "pipeline.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
 
 

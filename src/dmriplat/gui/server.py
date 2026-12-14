@@ -56,7 +56,7 @@ def ensure_niivue(log=print) -> Path | None:
         data = urllib.request.urlopen(NIIVUE_TGZ, timeout=60).read()
         with tarfile.open(fileobj=io.BytesIO(data)) as tf:
             js.write_bytes(tf.extractfile("package/dist/niivue.umd.js").read())
-        (d / "NIIVUE_LICENSE.txt").write_text("NiiVue (https://github.com/niivue/niivue), BSD-2-Clause licence.\n")
+        (d / "NIIVUE_LICENSE.txt").write_text("NiiVue (https://github.com/niivue/niivue), BSD-2-Clause licence.\n", encoding="utf-8")
         log(f"NiiVue {NIIVUE_VERSION} saved to {js}")
         return js
     except Exception as exc:  # offline: the page falls back to the CDN
@@ -76,11 +76,11 @@ class Workspace:
             self._write({"subjects": {}, "jobs": {}})
 
     def _read(self) -> dict:
-        return json.loads(self.file.read_text())
+        return json.loads(self.file.read_text(encoding="utf-8"))
 
     def _write(self, data: dict) -> None:
         tmp = self.file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2))
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         tmp.replace(self.file)
 
     def get(self) -> dict:
@@ -108,7 +108,7 @@ class Workspace:
 def _sidecar(p: Path) -> dict:
     j = p.with_name(p.name[:-7] + ".json") if p.name.endswith(".nii.gz") else p.with_suffix(".json")
     try:
-        return json.loads(j.read_text())
+        return json.loads(j.read_text(encoding="utf-8"))
     except Exception:
         return {}
 
@@ -184,7 +184,7 @@ def fetch_and_add(ws, req: dict, status_path: Path) -> None:
 
     def log(m):
         lines.append(str(m))
-        status_path.write_text(json.dumps({"running": True, "log": lines[-200:]}))
+        status_path.write_text(json.dumps({"running": True, "log": lines[-200:]}), encoding="utf-8")
 
     def work():
         try:
@@ -209,11 +209,11 @@ def fetch_and_add(ws, req: dict, status_path: Path) -> None:
                 ws.update(lambda d, rec=rec: d["subjects"].__setitem__(rec["id"], rec))
                 added.append(s.id)
             log(f"added {len(added)} subject(s): {', '.join(added)}")
-            status_path.write_text(json.dumps({"running": False, "ok": True, "added": added, "log": lines[-200:]}))
+            status_path.write_text(json.dumps({"running": False, "ok": True, "added": added, "log": lines[-200:]}), encoding="utf-8")
         except Exception as exc:  # reported to the GUI
             lines.append(f"error: {exc}")
-            status_path.write_text(json.dumps({"running": False, "ok": False, "log": lines[-200:]}))
-    status_path.write_text(json.dumps({"running": True, "log": ["starting…"]}))
+            status_path.write_text(json.dumps({"running": False, "ok": False, "log": lines[-200:]}), encoding="utf-8")
+    status_path.write_text(json.dumps({"running": True, "log": ["starting…"]}), encoding="utf-8")
     threading.Thread(target=work, daemon=True).start()
 
 
@@ -226,7 +226,7 @@ def workflow_args(s: dict, opt: dict, out: Path) -> list:
     path = out / "workflow_request.toml"
     path.write_text(dump_workflow({"name": wf.get("name", "workflow"), "description": wf.get("description", ""),
                                    "steps": [{"module": st["module"], "params": st.get("params", {})}
-                                             for st in wf.get("steps", []) if st.get("enabled", True)]}))
+                                             for st in wf.get("steps", []) if st.get("enabled", True)]}), encoding="utf-8")
     a = [sys.executable, "-u", "-m", "dmriplat.workflow.cli", "run", str(path), s["dwi"], "-o", str(out)]
     for k, flag in (("reverse", "--reverse"), ("t1", "--t1"), ("bval", "--bval"), ("bvec", "--bvec"), ("json", "--json"),
                     ("pe_dir", "--pe-dir"), ("readout_time", "--readout-time"), ("reverse_pe", "--reverse-pe"),
@@ -362,7 +362,7 @@ class JobRunner(threading.Thread):
             env = dict(os.environ)
             for k in ("DMRIPLAT_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
                 env[k] = str(opts["threads"])
-            with open(log, "w") as f:
+            with open(log, "w", encoding="utf-8") as f:
                 f.write("$ " + " ".join(args) + "\n\n")
                 f.flush()
                 proc = subprocess.Popen(args, stdout=f, stderr=subprocess.STDOUT, start_new_session=True, env=env)
@@ -373,7 +373,7 @@ class JobRunner(threading.Thread):
             if status == "done":
                 self.ws.update(lambda d: d["subjects"][job["subject"]].update(out=str(out), last_run=time.time()))
         except Exception as exc:
-            with open(log, "a") as f:
+            with open(log, "a", encoding="utf-8") as f:
                 f.write(f"\nGUI error: {exc}\n")
             self._set(jid, status="failed", finished=time.time())
         finally:
@@ -402,7 +402,7 @@ class JobRunner(threading.Thread):
 def job_progress(log: Path) -> dict:
     steps, last = [], ""
     if log.exists():
-        for line in log.read_text(errors="replace").splitlines():
+        for line in log.read_text(errors="replace", encoding="utf-8").splitlines():
             m = STEP_RE.match(line.strip())
             if m:
                 steps.append(m.group(1))
@@ -437,7 +437,7 @@ def results(out: Path) -> dict:
         return r
     pj = out / "pipeline.json"
     if pj.exists():
-        s = json.loads(pj.read_text())
+        s = json.loads(pj.read_text(encoding="utf-8"))
         r["timings"] = s.get("timings_s")
         r["total_minutes"] = s.get("total_minutes")
     vols = {}
@@ -460,7 +460,7 @@ def results(out: Path) -> dict:
     r["volumes"] = vols
     mj = _find(out, "MICRO/*_micro.json")
     if mj:
-        r["micro"] = json.loads(Path(mj[0]).read_text())
+        r["micro"] = json.loads(Path(mj[0]).read_text(encoding="utf-8"))
         plan = r["micro"].get("plan") or {}
         r["micro_skipped"] = plan.get("skipped", {}) if isinstance(plan, dict) else {}
         r["micro_shells"] = plan.get("shells", []) if isinstance(plan, dict) else []
@@ -477,31 +477,31 @@ def results(out: Path) -> dict:
     for d in _find(out, "TRACTSEG/*"):
         if Path(d, "bundle_segmentations").exists():
             ts[Path(d).name] = {"dir": str(Path(d, "bundle_segmentations")),
-                                "report": json.loads(Path(d, "tractseg.json").read_text())}
+                                "report": json.loads(Path(d, "tractseg.json").read_text(encoding="utf-8"))}
     r["tractseg"] = ts
     at = {}
     for d in _find(out, "AUTOTRACK/*"):
         if Path(d, "autotrack.json").exists():
             at[Path(d).name] = {"bundles": sorted(str(p) for p in Path(d).glob("*.tck")),
-                                "summary": json.loads(Path(d, "autotrack.json").read_text())}
+                                "summary": json.loads(Path(d, "autotrack.json").read_text(encoding="utf-8"))}
     r["autotrack"] = at
-    r["tractometry"] = {Path(d).name: json.loads(Path(d, "tractometry.json").read_text())["metrics"]
+    r["tractometry"] = {Path(d).name: json.loads(Path(d, "tractometry.json").read_text(encoding="utf-8"))["metrics"]
                         for d in _find(out, "TRACTOMETRY/*") if Path(d, "tractometry.json").exists()}
     for d in _find(out, "MARKOV/*"):
         f = Path(d, "profiles.tsv")
         if f.exists() and Path(d).name != "connectome":
-            mets = sorted({ln.split("\t")[2] for ln in f.read_text().splitlines()[1:] if ln.count("\t") >= 3})
+            mets = sorted({ln.split("\t")[2] for ln in f.read_text(encoding="utf-8").splitlines()[1:] if ln.count("\t") >= 3})
             if mets:
                 r["tractometry"][f"markov_{Path(d).name}"] = mets
     cj = out / "CONNECTOME" / "connectome.json"
     if cj.exists():
-        c = json.loads(cj.read_text())
+        c = json.loads(cj.read_text(encoding="utf-8"))
         r["connectome"] = {"atlases": list(c.get("atlases", {})), "summary": c}
     qa = next((q for q in (out / "QA_report.html", out / "QA_report.pdf") if q.exists()), None)
     r["qa_report"] = str(qa) if qa else None
     imp = _find(out, "work/import/*_import.json")
     if imp:
-        r["import_report"] = json.loads(Path(imp[0]).read_text()).get("findings", [])
+        r["import_report"] = json.loads(Path(imp[0]).read_text(encoding="utf-8")).get("findings", [])
     return r
 
 
@@ -516,11 +516,11 @@ def connectome_data(out: Path, atlas: str, kind: str = "sift2") -> dict:
         M = np.loadtxt(mf)
     else:
         M = np.loadtxt(d / files[kind])
-    rows = [ln.split("\t") for ln in (d / "nodes.tsv").read_text().splitlines()]
+    rows = [ln.split("\t") for ln in (d / "nodes.tsv").read_text(encoding="utf-8").splitlines()]
     nodes = [dict(zip(rows[0], r)) for r in rows[1:]]
-    nm = [ln.split("\t") for ln in (d / "nodal_measures.tsv").read_text().splitlines()]
+    nm = [ln.split("\t") for ln in (d / "nodal_measures.tsv").read_text(encoding="utf-8").splitlines()]
     nodal = {k: [float(r[i + 1]) for r in nm[1:]] for i, k in enumerate(nm[0][1:])}
-    graph = json.loads((d / "graph_measures.json").read_text())
+    graph = json.loads((d / "graph_measures.json").read_text(encoding="utf-8"))
     return {"matrix": np.round(M, 6).tolist(), "nodes": nodes, "nodal": nodal, "graph": graph, "kind": kind}
 
 
@@ -566,7 +566,7 @@ def connectome_niivue(out: Path, atlas: str, density: float = 0.02) -> dict:
 
 def label_lut(out: Path, atlas: str) -> dict:
     """NiiVue label colormap (random but stable colours) with node names."""
-    rows = [ln.split("\t") for ln in (out / "CONNECTOME" / atlas / "nodes.tsv").read_text().splitlines()]
+    rows = [ln.split("\t") for ln in (out / "CONNECTOME" / atlas / "nodes.tsv").read_text(encoding="utf-8").splitlines()]
     n = len(rows) - 1
     rng = np.random.default_rng(7)
     col = (rng.random((n + 1, 3)) * 200 + 55).astype(int)
@@ -582,28 +582,28 @@ def group_table(ws: Workspace) -> list:
         row = {"subject": sid}
         pj = o / "pipeline.json"
         if pj.exists():
-            p = json.loads(pj.read_text())
+            p = json.loads(pj.read_text(encoding="utf-8"))
             row["minutes"] = p.get("total_minutes")
             try:
-                ed = json.loads(Path(p["steps"]["eddy"]["report"]).read_text())
+                ed = json.loads(Path(p["steps"]["eddy"]["report"]).read_text(encoding="utf-8"))
                 row["max_motion_mm"] = ed.get("motion", {}).get("max_translation_mm")
                 row["outlier_slices_pct"] = ed.get("outliers", {}).get("percent_of_dw_slices")
             except Exception:
                 pass
             try:
-                tr = json.loads(Path(p["steps"]["tensor"]["report"]).read_text())
+                tr = json.loads(Path(p["steps"]["tensor"]["report"]).read_text(encoding="utf-8"))
                 row["FA_median"] = tr.get("FA_median_brain")
                 row["WM_MD"] = tr.get("MD_median_white_matter_mm2_s")
             except Exception:
                 pass
             try:
-                sd = json.loads(Path(p["steps"]["sdc"]["report"]).read_text())
+                sd = json.loads(Path(p["steps"]["sdc"]["report"]).read_text(encoding="utf-8"))
                 row["b0_agreement"] = f"{sd.get('agreement_before')}→{sd.get('agreement_after')}"
             except Exception:
                 pass
         cj = o / "CONNECTOME" / "connectome.json"
         if cj.exists():
-            c = json.loads(cj.read_text())
+            c = json.loads(cj.read_text(encoding="utf-8"))
             for a, g in c.get("atlases", {}).items():
                 if "400" in a or len(c["atlases"]) == 1:
                     row["SC_atlas"] = a
@@ -613,12 +613,12 @@ def group_table(ws: Workspace) -> list:
                     row["SC_outside_dwi_fov"] = len(g.get("nodes_outside_dwi_coverage", []))
                     row["SC_edge_reliability"] = g.get("split_half_reliability", {}).get("edge_r_full_tractogram_estimate")
         for mj in (o / "MICRO").glob("*_micro.json") if (o / "MICRO").exists() else []:
-            mm = json.loads(mj.read_text()).get("maps", {})
+            mm = json.loads(mj.read_text(encoding="utf-8")).get("maps", {})
             for k in ("DKI_MK", "FW_F", "NODDI_NDI", "NODDI_ODI"):
                 if k in mm:
                     row[f"WM_{k}"] = mm[k]["WM_median"]
         for d in (o / "TRACTSEG").glob("*/tractseg.json") if (o / "TRACTSEG").exists() else []:
-            row[f"tractseg_{d.parent.name}_empty"] = len(json.loads(d.read_text()).get("empty_bundles", []))
+            row[f"tractseg_{d.parent.name}_empty"] = len(json.loads(d.read_text(encoding="utf-8")).get("empty_bundles", []))
         row["status"] = "processed" if pj.exists() else "not processed"
         out.append(row)
     return out
@@ -741,7 +741,7 @@ class Handler(BaseHTTPRequestHandler):
             api = parts[1:]
             if api == ["fetch"]:
                 f = self.ws.root / "fetch_status.json"
-                return self._json(json.loads(f.read_text()) if f.exists() else {"running": False, "log": []})
+                return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
             if api == ["workflow", "modules"]:
                 from ..workflow import schema
                 return self._json(schema())
@@ -887,7 +887,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(sorted(jobs.values(), key=lambda j: -j["created"]))
             if api[0] == "jobs" and len(api) == 3 and api[2] == "log":
                 log = self.ws.root / "jobs" / f"{api[1]}.log"
-                text = log.read_text(errors="replace") if log.exists() else ""
+                text = log.read_text(errors="replace", encoding="utf-8") if log.exists() else ""
                 off = int(q.get("offset", 0))
                 return self._json({"text": text[off:], "offset": len(text)})
             if api[0] == "subjects" and len(api) == 3 and api[2] == "advice":
@@ -906,7 +906,7 @@ class Handler(BaseHTTPRequestHandler):
                     from ..methods import build_methods
                     m = build_methods(out)
                     if not (out / "METHODS.md").exists():
-                        (out / "METHODS.md").write_text(m["markdown"])
+                        (out / "METHODS.md").write_text(m["markdown"], encoding="utf-8")
                     return self._json({"html": m["html"], "text": m["text"], "markdown": m["markdown"],
                                        "path": str(out / "METHODS.md")})
                 if api[2] == "connectome" and len(api) == 4:
@@ -953,7 +953,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(rec)
             if api == ["fetch"]:
                 st = self.ws.root / "fetch_status.json"
-                if st.exists() and json.loads(st.read_text()).get("running"):
+                if st.exists() and json.loads(st.read_text(encoding="utf-8")).get("running"):
                     return self._err(409, "a download is already running")
                 if not body.get("dataset"):
                     return self._err(400, "dataset required")
@@ -989,7 +989,7 @@ class Handler(BaseHTTPRequestHandler):
                 wf = body["workflow"]
                 (d / f"{name}.toml").write_text(dump_workflow({"name": name, "description": wf.get("description", ""),
                                                                "steps": [{"module": st["module"], "params": st.get("params", {})}
-                                                                         for st in wf.get("steps", []) if st.get("enabled", True)]}))
+                                                                         for st in wf.get("steps", []) if st.get("enabled", True)]}), encoding="utf-8")
                 return self._json({"saved": str(d / f"{name}.toml")})
             if api == ["jobs"]:
                 created = []
@@ -1045,7 +1045,7 @@ class Handler(BaseHTTPRequestHandler):
                 args = [sys.executable, "-m", "dmriplat.synb0.models", "install", name]
                 if body.get("source"):
                     args += ["--from", body["source"]]
-                r = subprocess.run(args, capture_output=True, text=True, timeout=3600)
+                r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3600)
                 return self._json({"returncode": r.returncode, "output": (r.stdout + r.stderr)[-4000:]})
             return self._err(404, "unknown endpoint")
         except KeyError as exc:
@@ -1115,7 +1115,7 @@ def _detach(argv: list, log_path: str | None) -> int:
     `nohup … &` by the 0.22.0 app. A new program (not a fork) avoids forking a process that
     already has threads."""
     args = [a for a in argv if a != "--detach"]
-    out = open(log_path, "a", buffering=1) if log_path else subprocess.DEVNULL
+    out = open(log_path, "a", buffering=1, encoding="utf-8") if log_path else subprocess.DEVNULL
     env = dict(os.environ, PYTHONUNBUFFERED="1")
     p = subprocess.Popen([sys.executable, "-c", "import sys; from dmriplat.gui.server import main; sys.exit(main(sys.argv[1:]))",
                           *args], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,

@@ -57,7 +57,7 @@ def _bundle_sources(tractseg_dir=None, autotrack_dir=None, tractometry_dir=None,
     if tractseg_dir and (Path(tractseg_dir) / "bundle_segmentations.nii.gz").exists():
         td = Path(tractseg_dir)
         seg = np.asarray(nib.load(str(td / "bundle_segmentations.nii.gz")).dataobj)
-        names = (td / "bundle_names.txt").read_text().split()
+        names = (td / "bundle_names.txt").read_text(encoding="utf-8").split()
         cache = Path(tractometry_dir) / "bundles" if tractometry_dir else None
         vec = met = thr = None
         if peaks_path:
@@ -158,24 +158,24 @@ def run_bundles(out_dir, fod, affine, roles, sources: dict, maps: dict, *, to_mn
     if flags:
         log(f"  [WARNING] {len(flags)} Markov bundle(s) to check before use: "
             + "; ".join(f"{b} ({', '.join(w)})" for b, w in flags.items()))
-    with open(out / "bundles.tsv", "w") as f:
+    with open(out / "bundles.tsv", "w", encoding="utf-8") as f:
         cols = ["flag", "expected_streamlines", "per_seed_voxel", "seed_voxels", "mean_length_mm", "volume_ml",
                 "dice_with_reference", "reference_streamlines", "low_weight_nodes", "solver_iterations", "seconds"]
         f.write("bundle\t" + "\t".join(cols) + "\n")
         for name in rows:
             f.write(name + "\t" + "\t".join(str(summary[name].get(c, "")) for c in cols) + "\n")
-    with open(out / "profiles.tsv", "w") as f:
+    with open(out / "profiles.tsv", "w", encoding="utf-8") as f:
         f.write("bundle\tnode\tmetric\tvalue\tweight\tok\n")
         for b, j, k, v, w, ok in prof_rows:
             f.write(f"{b}\t{j}\t{k}\t{'' if not np.isfinite(v) else f'{v:.6g}'}\t{w:.4g}\t{ok}\n")
     for k in M:
-        with open(out / f"profiles_{k}.csv", "w") as f:
+        with open(out / f"profiles_{k}.csv", "w", encoding="utf-8") as f:
             f.write("bundle," + ",".join(f"n{j}" for j in range(n_nodes)) + "\n")
             for name in rows:
                 v = {r_[1]: r_[3] for r_ in prof_rows if r_[0] == name and r_[2] == k}
                 if v:
                     f.write(name + "," + ",".join("" if not np.isfinite(v[j]) else f"{v[j]:.6g}" for j in range(n_nodes)) + "\n")
-    (out / "cores.json").write_text(json.dumps({"cores_world_mm": cores}) + "\n")
+    (out / "cores.json").write_text(json.dumps({"cores_world_mm": cores}) + "\n", encoding="utf-8")
     try:
         from .tractometry import figure
         if prof_rows:
@@ -289,12 +289,12 @@ def run_connectomes(out_dir, fod, affine, roles, atlases: dict, *, angle_deg: fl
                              if k in ("density", "characteristic_path_length", "global_efficiency",
                                       "mean_clustering", "modularity_Q", "n_modules")}
             (d / "graph_measures.json").write_text(json.dumps({**g, "matrix": "connectome_markov_thresholded.txt"},
-                                                              indent=2, default=lambda o: np.asarray(o).tolist()) + "\n")
+                                                              indent=2, default=lambda o: np.asarray(o).tolist()) + "\n", encoding="utf-8")
         except Exception as exc:                       # graph measures are a convenience
             info["graph"] = f"not computed: {exc}"
         if nodes:
             (d / "nodes.tsv").write_text("index\tname\n" + "\n".join(f"{i + 1}\t{nd.get('name', i + 1)}"
-                                                                    for i, nd in enumerate(nodes)) + "\n")
+                                                                    for i, nd in enumerate(nodes)) + "\n", encoding="utf-8")
         sw = C.sum(1)
         info["parcels_without_connections"] = int((sw <= 0).sum())
         sd = (sift2_dirs or {}).get(name)
@@ -308,7 +308,7 @@ def run_connectomes(out_dir, fod, affine, roles, atlases: dict, *, angle_deg: fl
                 info["edges_sift2"] = int((S[iu] > 0).sum())
                 info["density_sift2"] = round(float((S[iu] > 0).mean()), 4)
                 compare_figure(d / "markov_vs_sift2.png", S, C, min_edge, name)
-        (d / "markov_connectome.json").write_text(json.dumps(info, indent=2) + "\n")
+        (d / "markov_connectome.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
         res[name] = info
         log(f"  {name}: {info['fraction_of_seeds_connecting'] * 100:.1f}% of interface seeds connect two parcels"
             + (f"; log-weight correlation with the SIFT2 connectome r = {info['log_weight_r_with_sift2']}"
@@ -387,7 +387,7 @@ def run_markov(out_dir, fod_path, mask_path, *, five_tt=None, tissues=None, fa=N
         rep["connectome"] = run_connectomes(out / "connectome", fod, aff, roles, connectome_atlases,
                                             angle_deg=angle_deg, sift2_dirs=sift2_dirs, log=log)
     rep["minutes"] = round((time.time() - t0) / 60, 1)
-    (out / "markov.json").write_text(json.dumps(rep, indent=2, default=str) + "\n")
+    (out / "markov.json").write_text(json.dumps(rep, indent=2, default=str) + "\n", encoding="utf-8")
     return rep
 
 
@@ -445,7 +445,7 @@ def discover(res: Path, connectome=()) -> dict:
         nodes = []
         nt = res / "CONNECTOME" / name / "nodes.tsv"
         if nt.exists():
-            nodes = [{"name": ln.split("\t")[1]} for ln in nt.read_text().splitlines()[1:] if ln.strip()]
+            nodes = [{"name": ln.split("\t")[1]} for ln in nt.read_text(encoding="utf-8").splitlines()[1:] if ln.strip()]
         atl[name] = (np.asarray(img.dataobj).astype(np.int32), img.affine, nodes)
         sd[name] = res / "CONNECTOME" / name
     kw["connectome_atlases"] = atl or None

@@ -148,7 +148,7 @@ def install(atlases=DEFAULT_ATLASES, tracts: bool = True, directory=None, log=pr
         for b in BUNDLE_FILES:
             _get(f"{_TR}/Atlas_bundles_MNI_21p/{b}_all30_MNI_21p.bundlesdata",
                  d / "tracts" / f"{b}_all30_MNI_21p.bundlesdata", log)
-    (d / "NOTICE.txt").write_text(NOTICE)
+    (d / "NOTICE.txt").write_text(NOTICE, encoding="utf-8")
     return d
 
 
@@ -184,7 +184,7 @@ def tract_atlas(directory=None, max_fibres: int = 3000, seed: int = 0) -> dict:
     """name → (fibres (n, 21, 3) MNI mm, threshold mm)."""
     d = model_dir(directory) / "tracts"
     thr = {}
-    for line in (d / "radios_cblo.txt").read_text().splitlines():
+    for line in (d / "radios_cblo.txt").read_text(encoding="utf-8").splitlines():
         parts = line.split()
         if len(parts) >= 2:
             thr[parts[0].replace("_all30_MNI_21p", "")] = float(parts[1])
@@ -204,7 +204,7 @@ def tract_atlas(directory=None, max_fibres: int = 3000, seed: int = 0) -> dict:
 def _labels_table(atlas: str, directory=None) -> dict:
     f = model_dir(directory) / "atlases" / ATLASES[atlas][2]
     names = {}
-    for line in f.read_text().splitlines():
+    for line in f.read_text(encoding="utf-8").splitlines():
         p = line.split()
         if not p or not p[0].isdigit():
             continue
@@ -505,7 +505,7 @@ def run_cerebellum(out_dir, t1_dir, *, fod_path=None, gm_path=None, csf_path=Non
         (out / f"cerebellum-{a}_nodes.tsv").write_text(
             "index\tname\themisphere\tnetwork\tvolume_ml\n" + "\n".join(
                 f"{nd['index']}\t{nd['name']}\t{nd['hemisphere']}\t{nd['network']}\t{v:.3f}"
-                for nd, v in zip(nodes, ml)) + "\n")
+                for nd, v in zip(nodes, ml)) + "\n", encoding="utf-8")
         rep["atlases"][a] = {"kind": ATLASES[a][3], "description": ATLASES[a][4], "nodes": len(nodes),
                              "volume_ml": round(float((lab > 0).sum() * vox_ml), 1)}
         log(f"  {a}: {len(nodes)} parcels, {rep['atlases'][a]['volume_ml']} ml ({ATLASES[a][4]})")
@@ -514,7 +514,7 @@ def run_cerebellum(out_dir, t1_dir, *, fod_path=None, gm_path=None, csf_path=Non
         rep.update(_tracts(out, td, A, A_dwi, seg, parc, fod_path, gm_path, csf_path, mask_path, maps, cerebral_atlas,
                            n_tracts, directory, seed, log, peaks_path=peaks_path, workers=workers))
     rep["minutes"] = round((time.time() - t0) / 60, 1)
-    (out / "cerebellum.json").write_text(json.dumps(rep, indent=2, default=str) + "\n")
+    (out / "cerebellum.json").write_text(json.dumps(rep, indent=2, default=str) + "\n", encoding="utf-8")
     try:
         figures(out, t1, A, seg, parc, rep)
     except Exception as exc:          # figures are a convenience
@@ -731,8 +731,8 @@ def _tracts(out, td, A, A_dwi, seg, parc, fod_path, gm_path, csf_path, mask_path
         cols = ["bundle", "name", "pathway", "flag", "streamlines", "target", "tolerance_mm", "mean_length_mm", "volume_ml"] + \
             sorted({c for r in rows.values() for c in r if c.startswith("mean_") and c != "mean_length_mm"})
         (out / "cerebellar_bundles.tsv").write_text("\t".join(cols) + "\n" + "\n".join(
-            "\t".join(str(r.get(c, "")) for c in cols) for r in rows.values()) + "\n")
-        with open(out / "cerebellar_profiles.tsv", "w") as f:
+            "\t".join(str(r.get(c, "")) for c in cols) for r in rows.values()) + "\n", encoding="utf-8")
+        with open(out / "cerebellar_profiles.tsv", "w", encoding="utf-8") as f:
             f.write("bundle\tnode\tmetric\tvalue\tstreamlines\tok\n")
             for b, j, k, v, n in prof_rows:
                 f.write(f"{b}\t{j}\t{k}\t{'' if not np.isfinite(v) else f'{v:.6g}'}\t{n}\t{int(n >= 5 and np.isfinite(v))}\n")
@@ -799,7 +799,7 @@ def _tracts(out, td, A, A_dwi, seg, parc, fod_path, gm_path, csf_path, mask_path
         d.mkdir(exist_ok=True)
         (d / "nodes.tsv").write_text("index\tname\tstructure\themisphere\tnetwork\n" + "\n".join(
             f"{nd['index']}\t{nd['name']}\t{nd.get('structure', '')}\t{nd.get('hemisphere', '')}\t{nd.get('network', '')}"
-            for nd in nodes) + "\n")
+            for nd in nodes) + "\n", encoding="utf-8")
         info = {"cerebral_atlas": cname, "cerebral_nodes": ncer, "cerebellar_nodes": len(cn)}
         C = build(sl, lab_all, A_dwi, nodes)
         np.savetxt(d / "connectome_count.txt", C.count, fmt="%.6g")
@@ -820,7 +820,7 @@ def _tracts(out, td, A, A_dwi, seg, parc, fod_path, gm_path, csf_path, mask_path
             if c.get("ratio_to_chance") is not None:
                 log(f"  {a} × {cname}: {100 * c['same_network_share']:.0f}% of cerebellar-network streamlines reach the "
                     f"same contralateral Yeo network (chance {100 * c['chance_share']:.0f}%, ratio {c['ratio_to_chance']})")
-        (d / "connectome.json").write_text(json.dumps(info, indent=2) + "\n")
+        (d / "connectome.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
         rep["connectomes"][a] = info
     return rep
 

@@ -43,7 +43,7 @@ def run_memory_gb(extra=(), threads: int = 1) -> float:
         try:  # the per-worker peak measured by an earlier AutoTrack run on this computer
             import json
             from .autotrack import _calibration_file
-            cal = json.loads(_calibration_file().read_text())
+            cal = json.loads(_calibration_file().read_text(encoding="utf-8"))
             if cal.get("data_gb", 0) > 0.05:       # a measurement from real data, not a test run
                 per = max(per, 1.1 * cal["peak_gb"])
         except Exception:
@@ -78,7 +78,7 @@ def _stem(p: Path) -> str:
 def _sidecar(p: Path) -> dict:
     j = p.with_name(_stem(p) + ".json")
     try:
-        return json.loads(j.read_text()) if j.exists() else {}
+        return json.loads(j.read_text(encoding="utf-8")) if j.exists() else {}
     except (OSError, json.JSONDecodeError):
         return {}
 
@@ -207,7 +207,7 @@ def discover(top: Path) -> list[Subject]:
 
 def read_manifest(path: Path) -> list[Subject]:
     out = []
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         for row in csv.DictReader((line for line in f if not line.startswith("#")), delimiter="\t"):
             g = lambda k: Path(row[k]).expanduser() if row.get(k) else None  # noqa: E731
             s = Subject(row["subject"], g("dwi"), g("t1"), g("reverse"))
@@ -257,7 +257,7 @@ def _done(out: Path, sid: str) -> bool:
 
 def _write_status(path: Path, rows: dict):
     tmp = path.with_suffix(".tmp")
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         f.write("subject\tstatus\tminutes\texit_code\tlog\n")
         for sid, r in rows.items():
             f.write(f"{sid}\t{r['status']}\t{r.get('minutes', '')}\t{r.get('code', '')}\t{r.get('log', '')}\n")
@@ -311,7 +311,7 @@ def run_batch(subjects: list[Subject], out: Path, extra: list[str], jobs: int, t
         for k in ("DMRIPLAT_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
                   "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS"):
             env[k] = str(threads)
-        lf = open(logs / f"{s.id}.log", "w")
+        lf = open(logs / f"{s.id}.log", "w", encoding="utf-8")
         lf.write("$ " + " ".join(cmd) + "\n\n")
         lf.flush()
         p = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env, start_new_session=True)
@@ -473,7 +473,7 @@ def main(argv=None) -> int:
         print(f"note: {jobs} runs × {threads} cores = {jobs * threads} > {cores} cores (allowed: most steps use "
               "fewer cores than they are given)")
     out.mkdir(parents=True, exist_ok=True)
-    with open(out / "batch_subjects.tsv", "w") as f:
+    with open(out / "batch_subjects.tsv", "w", encoding="utf-8") as f:
         f.write("subject\tdwi\tt1\treverse\tfieldmap\tmagnitude\toptions\tnotes\n")
         for s in subjects:
             f.write(f"{s.id}\t{s.dwi}\t{s.t1 or ''}\t{s.reverse or ''}\t{s.fieldmap or ''}\t{s.magnitude or ''}\t"

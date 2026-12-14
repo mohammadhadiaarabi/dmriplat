@@ -55,7 +55,7 @@ def run_gqi(dwi, out_dir, *, bval=None, bvec=None, mask=None, length_ratio=DEFAU
               "fibres_per_voxel_percent (QA > 10% of brain max)":
                   {str(k): round(100 * float((n_fib == k).mean()), 1) for k in range(n_peaks + 1)},
               "conventions": "peaks: x,y,z × QA per fibre, world RAS+, NaN if absent; qa: one volume per fibre"}
-    (out / f"{stem}_gqi.json").write_text(json.dumps(report, indent=2) + "\n")
+    (out / f"{stem}_gqi.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     outputs["report"] = str(out / f"{stem}_gqi.json")
     write_provenance(out / f"{stem}_gqi_qa.nii.gz", "gqi", [str(dwi)],
                      {"length_ratio": length_ratio, "n_peaks": n_peaks, "refine": refine}, ["gqi"],
@@ -118,6 +118,6 @@ def track_main(argv=None) -> int:
     save_streamlines(res.streamlines, a.output, reference_img=__import__("nibabel").load(a.peaks))
     stats = dict(res.stats, seconds=round(time.time() - t, 1), parameters={
         k2: v for k2, v in vars(prm).items()})
-    Path(str(a.output) + ".json").write_text(json.dumps(stats, indent=2) + "\n")
+    Path(str(a.output) + ".json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(stats, indent=2))
     return 0

@@ -123,7 +123,7 @@ def load_workflow(path_or_text) -> dict:
     """TOML or JSON file (or text) → {"name", "description", "steps": [{"module", "params"}]}."""
     import tomllib
     p = Path(str(path_or_text))
-    text = p.read_text() if (len(str(path_or_text)) < 4096 and p.exists()) else str(path_or_text)
+    text = p.read_text(encoding="utf-8") if (len(str(path_or_text)) < 4096 and p.exists()) else str(path_or_text)
     try:
         raw = json.loads(text)
     except json.JSONDecodeError:
@@ -273,11 +273,11 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
     old = {}
     if resume and state_path.exists():
         try:
-            old = {s["key"]: s for s in json.loads(state_path.read_text()).get("steps", [])}
+            old = {s["key"]: s for s in json.loads(state_path.read_text(encoding="utf-8")).get("steps", [])}
         except (json.JSONDecodeError, KeyError):
             old = {}
     (out / "workflow.toml").write_text(dump_workflow({"name": wf.get("name"), "description": wf.get("description"),
-                                                      "steps": [{"module": m.name, "params": p} for m, p in steps]}))
+                                                      "steps": [{"module": m.name, "params": p} for m, p in steps]}), encoding="utf-8")
     t_start = time.time()
     timings, records = {}, []
     ctx.objects["timings"] = timings
@@ -288,7 +288,7 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
                "started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t_start)),
                "updated": time.strftime("%Y-%m-%d %H:%M:%S"), "running": current, "timings_s": timings,
                "minutes_so_far": round((time.time() - t_start) / 60, 1)}
-        (out / "pipeline_progress.json").write_text(json.dumps(rec, indent=2) + "\n")
+        (out / "pipeline_progress.json").write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
 
     for m, params in steps:
         ins = {r: ctx.art.get(r) for req in m.requires + m.optional for r in req.split("|") if ctx.has(r)}
@@ -316,7 +316,7 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
                             if isinstance(v, (str, Path, int, float, bool, list, dict, type(None)))},
                "records": json.loads(json.dumps(new_records, default=str)), "seconds": timings[m.title]}
         records.append(rec)
-        state_path.write_text(json.dumps({"workflow": wf.get("name"), "steps": records}, indent=1, default=str) + "\n")
+        state_path.write_text(json.dumps({"workflow": wf.get("name"), "steps": records}, indent=1, default=str) + "\n", encoding="utf-8")
         progress(None)
     from ..accel import describe
     summary = {"input": str(inputs.get("dwi")), "workflow": wf.get("name"), "steps": ctx.steps, "timings_s": timings,
@@ -324,5 +324,5 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
                "preprocessed": str(ctx.art.get("preprocessed", "")), "modules": [m.name for m, _ in steps]}
     if ctx.objects.get("qa_report"):
         summary["qa_report"] = str(ctx.objects["qa_report"])
-    (out / "pipeline.json").write_text(json.dumps(summary, indent=2, default=str) + "\n")
+    (out / "pipeline.json").write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
     return summary

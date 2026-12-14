@@ -337,7 +337,7 @@ def advise_files(dwi, *, bval=None, bvec=None, sidecar=None, reverse=None, field
     meta = {}
     if sc.exists():
         try:
-            meta = json.loads(sc.read_text())
+            meta = json.loads(sc.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             meta = {}
     return advise(b, g, voxel_mm=[float(z) for z in img.header.get_zooms()[:3]], shape=img.shape,

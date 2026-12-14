@@ -61,7 +61,7 @@ def run_tensor(dwi, out_dir, *, bval=None, bvec=None, max_b: float = 1500.0, mas
         "conventions": "tensor in MRtrix order (Dxx,Dyy,Dzz,Dxy,Dxz,Dyz), RAS+ world frame, mm²/s; "
                        "V1 in world frame; colour FA by image axes",
     }
-    (out / f"{stem}_tensor.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (out / f"{stem}_tensor.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     outputs["report"] = str(out / f"{stem}_tensor.json")
     write_provenance(out / f"{stem}_FA.nii.gz", "tensor_fit", [str(dwi)],
                      {"method": "iteratively reweighted linear least squares (2 passes)", "max_b": max_b},

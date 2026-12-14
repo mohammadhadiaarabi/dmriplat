@@ -112,7 +112,7 @@ def write_provenance(output: str | Path, step: str, inputs: list, parameters: di
         prev = p.with_name(stem + "_provenance.json")
         if prev.exists():
             try:
-                history = json.loads(prev.read_text()).get("history", [])
+                history = json.loads(prev.read_text(encoding="utf-8")).get("history", [])
             except (OSError, json.JSONDecodeError):
                 pass
     history = history + [{
@@ -131,5 +131,5 @@ def write_provenance(output: str | Path, step: str, inputs: list, parameters: di
             if c not in refs:
                 refs.append(c)
     prov_path.write_text(json.dumps({"history": history, "references": refs},
-                                    indent=2, ensure_ascii=False) + "\n")
+                                    indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return prov_path

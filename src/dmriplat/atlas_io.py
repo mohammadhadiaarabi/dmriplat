@@ -128,7 +128,7 @@ def read_tt(path, names_path=None) -> TractAtlas:
     world = [t @ aff[:3, :3].T + aff[:3, 3] for t in tracks]
     np_ = Path(names_path) if names_path else Path(str(path) + ".txt")
     if np_.exists():
-        names = [ln.strip().split("\t")[-1] for ln in np_.read_text().splitlines() if ln.strip()]
+        names = [ln.strip().split("\t")[-1] for ln in np_.read_text(encoding="utf-8").splitlines() if ln.strip()]
     else:
         names = [f"tract_{i}" for i in range(labels.max() + 1)]
     return TractAtlas(world, labels, names, aff, tuple(int(x) for x in v["dimension"]))

@@ -82,7 +82,7 @@ def run_eddy(dwi: str | Path, out_dir: str | Path, *, bval=None, bvec=None, side
         raise ValueError("phase-encoding direction unknown: give --pe-dir or the .json sidecar")
     meta = {}
     if js and Path(js).exists():
-        meta = json.loads(Path(js).read_text())
+        meta = json.loads(Path(js).read_text(encoding="utf-8"))
     if slice_axis is None:
         sed = str(meta.get("SliceEncodingDirection", "k")).strip("+-")
         slice_axis = "ijk".index(sed[0]) if sed and sed[0] in "ijk" else 2
@@ -120,13 +120,13 @@ def run_eddy(dwi: str | Path, out_dir: str | Path, *, bval=None, bvec=None, side
     corrected_grad.save_fsl(paths["bval"], paths["bvec"], img.affine)
     corrected_grad.save_mrtrix(paths["grad_mrtrix"])
     ec_names = [f"ec{i + 1}" for i in range(ec.shape[1])]
-    with open(paths["params"], "w") as f:
+    with open(paths["params"], "w", encoding="utf-8") as f:
         f.write("\t".join(["volume", "bval", "tx_mm", "ty_mm", "tz_mm", "rx_deg", "ry_deg", "rz_deg",
                            *ec_names, "drift_correction", "framewise_displacement_mm"]) + "\n")
         for v in range(len(rigid)):
             f.write("\t".join([str(v), f"{grad.bvals[v]:g}", *[f"{x:.4f}" for x in rigid[v]],
                                *[f"{x:.4f}" for x in ec[v]], f"{scale[v]:.4f}", f"{fd[v]:.4f}"]) + "\n")
-    with open(paths["outliers"], "w") as f:
+    with open(paths["outliers"], "w", encoding="utf-8") as f:
         f.write("volume\tslice\tdropout_z\n")
         for v, s in np.argwhere(res.outliers):
             f.write(f"{v}\t{s}\t{res.slice_z[v, s]:.2f}\n")
@@ -156,7 +156,7 @@ def run_eddy(dwi: str | Path, out_dir: str | Path, *, bval=None, bvec=None, side
         "signal_drift": res.drift,
         "diffusion_contrast": contrast_check(data, res.corrected, grad, mask),
     }
-    paths["report"].write_text(json.dumps(report, indent=2) + "\n")
+    paths["report"].write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     cites = ["eddy", "eddy_repol"] if replace_outliers else ["eddy"]
     if field_hz is not None:
         cites.append("topup")

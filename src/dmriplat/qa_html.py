@@ -49,7 +49,7 @@ def _b64gz(a: np.ndarray) -> str:
 
 def _tsv(path) -> list[list[str]]:
     try:
-        return [ln.split("\t") for ln in Path(path).read_text().splitlines() if ln.strip()]
+        return [ln.split("\t") for ln in Path(path).read_text(encoding="utf-8").splitlines() if ln.strip()]
     except OSError:
         return []
 
@@ -237,7 +237,7 @@ def _connectomes(ctx):
     out = {}
     if c.get("dir"):
         try:
-            summ = json.loads(Path(c["summary"]).read_text())
+            summ = json.loads(Path(c["summary"]).read_text(encoding="utf-8"))
         except (OSError, ValueError, KeyError):
             summ = {}
         for a in c.get("atlases", []):
@@ -376,7 +376,7 @@ def write_html(path, ctx, pages) -> Path:
             "history": ctx.get("history", []), "references": ctx.get("references", []),
             "sections": SECTIONS}
     blob = json.dumps(_jsonable(data), separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
-    tpl = (Path(__file__).parent / "report" / "template.html").read_text()
+    tpl = (Path(__file__).parent / "report" / "template.html").read_text(encoding="utf-8")
     title = html.escape(f"dmriplat QA — {blocks.get('meta', {}).get('input', '') if blocks.get('meta') else ''}")
-    path.write_text(tpl.replace("__TITLE__", title).replace("__DATA__", blob))
+    path.write_text(tpl.replace("__TITLE__", title).replace("__DATA__", blob), encoding="utf-8")
     return path

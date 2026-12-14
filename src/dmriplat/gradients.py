@@ -41,7 +41,7 @@ def world_to_fsl(bvecs_world: np.ndarray, affine: np.ndarray) -> np.ndarray:
 
 
 def _read_matrix(path: Path) -> np.ndarray:
-    text = Path(path).read_text().replace(",", " ")
+    text = Path(path).read_text(encoding="utf-8").replace(",", " ")
     rows = [list(map(float, line.split())) for line in text.splitlines()
             if line.strip() and not line.lstrip().startswith("#")]
     if not rows:
@@ -144,14 +144,14 @@ class GradientTable:
 
     def save_fsl(self, bval_path, bvec_path, affine) -> None:
         bvals, bvecs = self.to_fsl(affine)
-        Path(bval_path).write_text(" ".join(_fmt(b, 1) for b in bvals) + "\n")
+        Path(bval_path).write_text(" ".join(_fmt(b, 1) for b in bvals) + "\n", encoding="utf-8")
         Path(bvec_path).write_text(
-            "\n".join(" ".join(_fmt(v, 6) for v in row) for row in bvecs) + "\n")
+            "\n".join(" ".join(_fmt(v, 6) for v in row) for row in bvecs) + "\n", encoding="utf-8")
 
     def save_mrtrix(self, path) -> None:
         lines = [" ".join([_fmt(v, 6) for v in g] + [_fmt(b, 1)])
                  for g, b in zip(self.bvecs, self.bvals)]
-        Path(path).write_text("\n".join(lines) + "\n")
+        Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _fmt(x: float, decimals: int) -> str:

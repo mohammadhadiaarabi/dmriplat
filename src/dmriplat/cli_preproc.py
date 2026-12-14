@@ -210,7 +210,7 @@ def degibbs_main(argv=None) -> int:
     meta = {}
     if sidecar and sidecar.exists():
         try:
-            meta = json.loads(sidecar.read_text())
+            meta = json.loads(sidecar.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             meta = {}
     if a.slice_axis is not None:

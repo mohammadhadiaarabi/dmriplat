@@ -119,7 +119,7 @@ def fdh_index(cache: Path | None = None, refresh: bool = False) -> list:
     if refresh or not cache.exists():
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_bytes(_get(FDH_INDEX, 120))
-    lines = cache.read_text().splitlines()
+    lines = cache.read_text(encoding="utf-8").splitlines()
     head = lines[0].split("\t")
     return [dict(zip(head, ln.split("\t"))) for ln in lines[1:] if ln.strip()]
 
@@ -258,7 +258,7 @@ def sz_to_nifti(path, out_prefix) -> dict:
             "DSIStudioVersion": int(R["version"].ravel()[0]) if "version" in R else None,
             "DSIStudioReport": report, "DatasetIntro": text("intro"),
             "AlreadyPreprocessed": any(w in report.lower() for w in ("eddy", "corrected", "topup"))}
-    Path(str(out) + ".json").write_text(json.dumps(meta, indent=2) + "\n")
+    Path(str(out) + ".json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     return {"dwi": str(out) + ".nii.gz", "bval": str(out) + ".bval", "bvec": str(out) + ".bvec",
             "json": str(out) + ".json", "volumes": int(data.shape[-1]), "preprocessed": meta["AlreadyPreprocessed"]}
 

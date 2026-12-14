@@ -89,7 +89,7 @@ def m_gibbs(ctx, mode):
     from ..cli_preproc import degibbs_main
     from ..sidecar import partial_fourier
     side = ctx.art.get("sidecar")
-    meta = json.loads(Path(side).read_text()) if side else {}
+    meta = json.loads(Path(side).read_text(encoding="utf-8")) if side else {}
     pf = partial_fourier(meta.get("PartialFourier"))
     if mode == "auto" and pf is not None and pf < 1:
         ctx.steps["degibbs"] = {"skipped": f"partial Fourier ({pf}) reported in the sidecar"}
@@ -333,7 +333,7 @@ def m_track(ctx, source, streamlines, angle, step, threshold_otsu, min_length, m
             min_length_mm=min_length, max_length_mm=max_length), log=ctx.log)
         p = d / f"{stem}_{name}.tck"
         save_streamlines(res.streamlines, p)
-        (d / f"{stem}_{name}.json").write_text(json.dumps(res.stats, indent=2) + "\n")
+        (d / f"{stem}_{name}.json").write_text(json.dumps(res.stats, indent=2) + "\n", encoding="utf-8")
         rec[name] = {"tck": str(p), "stats": res.stats}
         first = first or str(p)
     ctx.steps["tracking"] = rec

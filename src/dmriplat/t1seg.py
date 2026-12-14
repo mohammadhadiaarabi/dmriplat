@@ -58,7 +58,7 @@ def install_templates(directory=None, log=print) -> Path:
     (d / "NOTICE.txt").write_text(
         "human_T1w: ICBM152 2009b nonlinear asymmetric T1 (c) 1993-2004 Louis Collins, McConnell Brain Imaging "
         "Centre, MNI, McGill University; free use with this notice.\n"
-        "human_tissue: Common Hierarchical Atlas level-0 tissues, CC BY-SA 4.0 (DSI Studio data-atlas, F.-C. Yeh).\n")
+        "human_tissue: Common Hierarchical Atlas level-0 tissues, CC BY-SA 4.0 (DSI Studio data-atlas, F.-C. Yeh).\n", encoding="utf-8")
     return d
 
 
@@ -376,7 +376,7 @@ def run_t1(t1_path, out_dir, *, dwi_ref=None, dwi_ref_affine=None, atlases=("sch
     np.savetxt(out / "T1w_to_dwi_world.txt", T_t1_dwi, fmt="%.8f", header="4x4: T1 world (RAS mm) -> DWI world")
     save_warp(warp, out / "T1w_template_warp.npz")
     rep["seconds"] = round(time.time() - t0, 1)
-    (out / "t1.json").write_text(json.dumps(rep, indent=2) + "\n")
+    (out / "t1.json").write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
     return T1Result(five, labels, nodes, A, T_t1_dwi, rep)
 
 
@@ -435,5 +435,5 @@ def load_t1_result(out_dir, atlases, subcortex="tian-s1", cerebellum="suit", atl
         else:
             nodes[a] = parc.combined_atlas(a, subcortex, cerebellum, atlas_directory).nodes
     T = np.loadtxt(out / "T1w_to_dwi_world.txt")
-    rep = json.loads((out / "t1.json").read_text())
+    rep = json.loads((out / "t1.json").read_text(encoding="utf-8"))
     return T1Result(np.asarray(five_img.dataobj, np.float32), labels, nodes, five_img.affine, T, rep)

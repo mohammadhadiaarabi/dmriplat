@@ -33,7 +33,7 @@ def _load(p):
 
 def _json(p):
     try:
-        return json.loads(Path(p).read_text())
+        return json.loads(Path(p).read_text(encoding="utf-8"))
     except (OSError, TypeError, json.JSONDecodeError):
         return {}
 
@@ -647,7 +647,7 @@ def _markov_pages(pdf, steps: dict) -> None:
         return
     d = Path(mk["dir"])
     try:
-        rep = json.loads((d / "markov.json").read_text())
+        rep = json.loads((d / "markov.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         rep = {}
     for kind in mk.get("sources", []):
@@ -660,7 +660,7 @@ def _markov_pages(pdf, steps: dict) -> None:
             ax.imshow(plt.imread(str(sd / "densities.png")))
             ax.axis("off")
             y = 0.45
-        rows = [ln.split("\t") for ln in (sd / "bundles.tsv").read_text().splitlines()] if (sd / "bundles.tsv").exists() else []
+        rows = [ln.split("\t") for ln in (sd / "bundles.tsv").read_text(encoding="utf-8").splitlines()] if (sd / "bundles.tsv").exists() else []
         if rows:
             keep = ["bundle", "expected_streamlines", "mean_length_mm", "volume_ml", "dice_with_reference", "low_weight_nodes"]
             idx = [rows[0].index(k) for k in keep if k in rows[0]]
@@ -729,7 +729,7 @@ def _cerebellum_pages(pdf, steps: dict) -> None:
         return
     d = Path(cb["dir"])
     try:
-        rep = json.loads((d / "cerebellum.json").read_text())
+        rep = json.loads((d / "cerebellum.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
     fig = plt.figure(figsize=A4)
@@ -813,9 +813,9 @@ def _autotrack_page(pdf, steps: dict, mask_path) -> None:
                  ha="center", fontsize=7)
         ax = fig.add_subplot(gs[2 * r + 1])
         ax.axis("off")
-        rows = [[c for j, c in enumerate(ln.split("\t")) if j < 9] for ln in open(t["stats"]).read().splitlines()]
+        rows = [[c for j, c in enumerate(ln.split("\t")) if j < 9] for ln in open(t["stats"], encoding="utf-8").read().splitlines()]
         try:
-            js = json.loads((Path(t["dir"]) / "autotrack.json").read_text())
+            js = json.loads((Path(t["dir"]) / "autotrack.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             js = {}
         flagged, low = js.get("flagged") or {}, js.get("low") or {}
@@ -846,7 +846,7 @@ def _micro_page(pdf, steps: dict, mask) -> None:
     if not m or "report" not in m:
         return
     import json as _json
-    rep = _json.loads(Path(m["report"]).read_text())
+    rep = _json.loads(Path(m["report"]).read_text(encoding="utf-8"))
     shown = [(k, t, lim, cm) for k, t, lim, cm in MICRO_DISPLAY if k in m]
     if not shown:
         return
@@ -924,7 +924,7 @@ def _t1_page(pdf, steps: dict) -> None:
     if not (T / "t1.json").exists() or not (T / "T1w_n4.nii.gz").exists():
         return
     from nibabel.processing import resample_from_to
-    rep = _json.loads((T / "t1.json").read_text())
+    rep = _json.loads((T / "t1.json").read_text(encoding="utf-8"))
     t1_raw = nib.load(str(T / "T1w_n4.nii.gz"))
     t1 = nib.as_closest_canonical(t1_raw)
     a = t1.get_fdata(dtype=np.float32)
@@ -983,7 +983,7 @@ def _connectome_page(pdf, steps: dict) -> None:
         return
     import json as _json
     from pathlib import Path as _P
-    summ = _json.loads(_P(c["summary"]).read_text())
+    summ = _json.loads(_P(c["summary"]).read_text(encoding="utf-8"))
     for a in c["atlases"]:
         d = _P(c["dir"]) / a
         fig = plt.figure(figsize=A4)

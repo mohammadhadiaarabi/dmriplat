@@ -150,12 +150,12 @@ def run_connectome(fod_path, gm_path, csf_path, peaks_path, mask_path, reg_image
         from .tracking import load_streamlines
         log(f"  resuming: reusing {tck.name}")
         sl = [np.asarray(x, np.float32) for x in load_streamlines(tck)]
-        tinfo = json.loads((out / "tracking.json").read_text())
+        tinfo = json.loads((out / "tracking.json").read_text(encoding="utf-8"))
     else:
         sl, tinfo = track_probabilistic(fodn, tissues, mask, aff, seeds, ProbParams(n_tracts=n_tracts, seed=seed, **(prob or {})),
                                         log=log, tissue_affine=tissue_aff)
         save_streamlines(sl, tck)
-        (out / "tracking.json").write_text(json.dumps(tinfo) + "\n")
+        (out / "tracking.json").write_text(json.dumps(tinfo) + "\n", encoding="utf-8")
     timings["tracking_s"] = round(time.time() - t, 1)
     log("── connectome: SIFT2-style weights")
     t = time.time()
@@ -188,7 +188,7 @@ def run_connectome(fod_path, gm_path, csf_path, peaks_path, mask_path, reg_image
         cov = node_coverage(labels[a], label_aff, mask, aff, len(C.nodes))
         cols = ["index", "name", "structure", "hemisphere", "network"]
         (d / "nodes.tsv").write_text("\t".join(cols + ["dwi_coverage"]) + "\n" + "\n".join(
-            "\t".join([str(nd[c]) for c in cols] + [f"{cv:.3f}"]) for nd, cv in zip(C.nodes, cov)) + "\n")
+            "\t".join([str(nd[c]) for c in cols] + [f"{cv:.3f}"]) for nd, cv in zip(C.nodes, cov)) + "\n", encoding="utf-8")
         # split-half reliability: two random halves of the tractogram → two connectomes
         hrng = np.random.default_rng(seed + 1)
         perm = hrng.permutation(len(sl))
@@ -201,7 +201,7 @@ def run_connectome(fod_path, gm_path, csf_path, peaks_path, mask_path, reg_image
         g = graph_measures(C.weighted)
         nodal = g.pop("nodal")
         (d / "nodal_measures.tsv").write_text("name\t" + "\t".join(nodal) + "\n" + "\n".join(
-            C.nodes[i]["name"] + "\t" + "\t".join(f"{nodal[k][i]:.6g}" for k in nodal) for i in range(len(C.nodes))) + "\n")
+            C.nodes[i]["name"] + "\t" + "\t".join(f"{nodal[k][i]:.6g}" for k in nodal) for i in range(len(C.nodes))) + "\n", encoding="utf-8")
         g["assigned_streamline_fraction"] = round(C.assigned_fraction, 4)
         unconnected = C.weighted.sum(1) == 0
         g["nodes_without_connections"] = int(unconnected.sum())
@@ -217,14 +217,14 @@ def run_connectome(fod_path, gm_path, csf_path, peaks_path, mask_path, reg_image
             "node_strength_r": round(r_str, 3),
             "note": "two random halves of the tractogram; full-size estimate by Spearman-Brown"}
         summary["atlases"][a] = g
-        (d / "graph_measures.json").write_text(json.dumps(g, indent=2) + "\n")
+        (d / "graph_measures.json").write_text(json.dumps(g, indent=2) + "\n", encoding="utf-8")
         try:
             figures(C, labels[a], label_aff, nodal, d, a)
         except Exception as exc:  # figures are optional
             log(f"  (figures skipped: {exc})")
     timings["total_min"] = round((time.time() - t0) / 60, 1)
     summary["timings"] = timings
-    (out / "connectome.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (out / "connectome.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
 
 

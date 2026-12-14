@@ -225,7 +225,7 @@ def run_micro(dwi, out_dir, *, bval=None, bvec=None, mask=None, models=ALL_MODEL
               "conventions": "diffusivities in mm²/s; kurtosis dimensionless (clipped to [0, 3]); fractions 0–1",
               "white_matter_definition": "DTI FA > 0.4 (b ≤ 1500)", "low_FA_tissue_definition": "FA < 0.2 and MD < 1.1e-3",
               **extra_report}
-    (out / f"{stem}_micro.json").write_text(json.dumps(report, indent=2) + "\n")
+    (out / f"{stem}_micro.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     outputs["report"] = str(out / f"{stem}_micro.json")
     cites = ["dti", "dti_wls"]
     if "dki" in p["run"]:

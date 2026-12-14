@@ -276,8 +276,8 @@ def run_tractseg(peaks_path, fa_path, out_dir, *, models_directory=None, single_
               "orientations": 1 if single_orientation else 3, "postprocess": postprocess,
               "empty_bundles": [b for b in BUNDLES if volumes[b] == 0],
               "bundle_volumes_ml": volumes, "seconds": round(time.time() - t0, 1)}
-    (out / "tractseg.json").write_text(json.dumps(report, indent=2) + "\n")
-    (out / "bundle_names.txt").write_text("\n".join(BUNDLES) + "\n")
+    (out / "tractseg.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (out / "bundle_names.txt").write_text("\n".join(BUNDLES) + "\n", encoding="utf-8")
     return TractSegResult(segmentation=seg_subj, probabilities_mni=probs,
                           to_mni=T, report=report)
 

@@ -122,7 +122,7 @@ def segment(t1_path, out_path, model: str = "mindsnap", log=print) -> np.ndarray
     if cmd is None:
         raise RuntimeError("BrainChop is not installed (dmri-models install brainchop, or pip install brainchop)")
     t0 = time.time()
-    r = subprocess.run(cmd + [str(t1_path), "-m", model, "-o", str(out_path)], capture_output=True, text=True)
+    r = subprocess.run(cmd + [str(t1_path), "-m", model, "-o", str(out_path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0 or not out_path.exists():
         tail = " | ".join((r.stderr or r.stdout).strip().splitlines()[-4:])
         raise RuntimeError(f"BrainChop failed ({r.returncode}): {tail}")

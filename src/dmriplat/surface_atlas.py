@@ -141,7 +141,7 @@ def run_topofit(t1, out_dir, threads: int | None = None, log=print) -> Surfaces:
     from .accel import n_workers
     cmd = [exe, str(t1), str(out), "--threads", str(threads or n_workers())]
     log("  " + " ".join(cmd))
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError(f"TopoFit failed ({r.returncode}): {(r.stderr or r.stdout).strip()[-400:]}")
     return load_topofit(out)
@@ -397,7 +397,7 @@ def check(t1, freesurfer_dir, out_dir, atlas="schaefer-400-7", atlas_dir=None, l
     rep["atlas"] = {"name": atlas, **compare(va, vb, At.nodes)}
     nib.save(nib.Nifti1Image(va, aff), str(Path(out_dir) / f"T1w_atlas-{atlas}_desc-topofit.nii.gz"))
     nib.save(nib.Nifti1Image(vb, aff), str(Path(out_dir) / f"T1w_atlas-{atlas}_desc-freesurfer.nii.gz"))
-    (Path(out_dir) / "topofit_vs_freesurfer.json").write_text(json.dumps(rep, indent=1) + "\n")
+    (Path(out_dir) / "topofit_vs_freesurfer.json").write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
     return rep
 
 
@@ -445,7 +445,7 @@ def main(argv=None) -> int:
         ref = np.where(np.isin(ref, list(cort)), ref, 0)
         rep["comparison"] = compare(vol, ref, At.nodes)
         print(json.dumps(rep["comparison"], indent=1))
-    (out / f"surface_atlas_{a.atlas}.json").write_text(json.dumps(rep, indent=1) + "\n")
+    (out / f"surface_atlas_{a.atlas}.json").write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
     print(f)
     return 0
 

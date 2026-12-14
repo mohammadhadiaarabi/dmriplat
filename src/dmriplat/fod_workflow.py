@@ -126,7 +126,7 @@ def run_fod(dwi, out_dir, *, bval=None, bvec=None, mask=None, lmax: int = 8, res
         "conventions": "SH: MRtrix3 basis and order, scanner RAS+ frame; peaks: x,y,z × amplitude "
                        "per peak (NaN if absent), RAS+; responses: MRtrix text format",
     })
-    (out / f"{stem}_fod.json").write_text(json.dumps(report, indent=2) + "\n")
+    (out / f"{stem}_fod.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     outputs["report"] = str(out / f"{stem}_fod.json")
     write_provenance(out / f"{stem}_wmfod.nii.gz", "msmt_csd", [str(dwi)],
                      {"lmax": lmax, "tissues": use, "constraint_directions": 300,

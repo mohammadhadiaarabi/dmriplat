@@ -2,6 +2,14 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.24.1
+
+First test on a real Windows computer (Windows 11, Intel, Python 3.12).
+
+- **The pipeline stopped on Windows after about a minute** ("'charmap' codec can't encode character '\u2032'"). dmriplat wrote its text files in the system's default encoding, which on Windows (cp1252) cannot hold characters it writes (′ µ ≥ →). Every text file is now read and written as UTF-8 (113 places); program output follows when it goes to a log file; the jobs the app starts run in UTF-8 mode. A new test fails if a file is opened without `encoding="utf-8"`, on every platform.
+- **AutoTrack** no longer crashes on Windows when it measures its memory use.
+- Windows is listed as a supported system. Installation on Windows is with pip (see the README); there is no double-click installer for Windows yet.
+
 ## 0.24.0
 
 For people new to diffusion MRI:

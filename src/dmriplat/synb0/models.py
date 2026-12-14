@@ -91,10 +91,10 @@ def install(source: Path | None = None, directory: Path | None = None, log=print
             pth.unlink()
         for name, rel in TEMPLATES.items():
             _fetch(rel, source, d / name, log)
-        (d / "TEMPLATE_NOTICE.txt").write_text(TEMPLATE_NOTICE + "\n")
+        (d / "TEMPLATE_NOTICE.txt").write_text(TEMPLATE_NOTICE + "\n", encoding="utf-8")
         (d / "LICENSE_SYNB0.txt").write_text(
             "Synb0-DisCo network weights: MIT License, Copyright (c) 2025 Vanderbilt University. "
-            "https://github.com/MASILab/Synb0-DISCO\n")
+            "https://github.com/MASILab/Synb0-DISCO\n", encoding="utf-8")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return d
