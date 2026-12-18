@@ -9,7 +9,7 @@ Internal convention (applies to every module):
     or export time, never inside algorithms.
 """
 
-__version__ = "0.26.0"
+__version__ = "0.27.0"
 
 import os as _os
 

@@ -278,8 +278,10 @@ From DICOM, convert with [dcm2niix](https://github.com/rordenlab/dcm2niix): it w
    **Auto-detect files**. Check what it found; fix any field with its **…** button.
 3. **Save**, then follow sections 5–7.
 
-Several subjects: add each one, tick them together in *Run pipeline*; the **Group** tab then
-compares them.
+Several subjects: add each one, tick them together in *Run pipeline*; the **Study** tab then
+shows the whole group: which scans passed the quality checks, which need a look and why, and
+lets you record a decision (accept, exclude, …) for each. Import a participant table (CSV/TSV with
+group, age, sex, …) there to see the groups side by side and export the analysis sample.
 
 ---
 

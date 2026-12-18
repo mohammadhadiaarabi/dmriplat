@@ -70,6 +70,15 @@ In the app: **+ Add → Or download open data**, type the dataset number (for ex
 `ds001226`), choose subjects, then **Run pipeline** → **Guided** → tick what you want to learn →
 **Queue this pipeline**. When the job finishes, open the **Viewer** and the **QA report** tab.
 
+## A whole study: the Study tab
+
+With several subjects, the **Study** tab shows the cohort at a glance: how many scans were
+processed, passed the automatic quality checks, need review (and why: a failed check, or a
+measure unusual for the cohort), failed or are not processed yet. Import a participant table
+(`participants.tsv` or any CSV with group, age, sex, site…), see every measure as a dot per scan
+(click one to open that scan's QA report), record a decision per scan (accept, exclude, …) with
+a note, and export the analysis sample. On the command line: `dmri-cohort`.
+
 ## New to diffusion MRI? The guided mode
 
 You do not need to know the methods to build a pipeline. **Run pipeline → Guided** asks three

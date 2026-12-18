@@ -1103,7 +1103,7 @@ dependencies. Tabs:
 | Connectome | matrix heat map (weights, counts, lengths, FA, MD), graph measures incl. split-half reliability, hubs |
 | Run | **Advice for this data** for the selected subject (what its acquisition supports and why) and *Apply recommended options* |
 | QA report | the interactive HTML report (the PDF for older runs) |
-| Group | one row per subject: motion, outliers, b0 agreement, FA, connectome measures |
+| Study | the whole cohort: counts (passed, need review, failed, not processed), scanners and protocols, participant data, measures across the cohort (click a dot to open that scan), review decisions, CSV export; see *Study workspace* |
 | Models | status and installation of TractSeg / AutoTrack / atlases / T1 template / Synb0 |
 
 *Add subject* has a file browser and *Autodetect*, for BIDS or non-BIDS folders: the DWI is
@@ -1112,7 +1112,7 @@ from the sidecars (same phase-encoding axis, opposite sign; `IntendedFor` naming
 "dwi" in the name preferred — e.g. MPI LEMON's `fmap/…_acq-SEfmapDWI_dir-PA_epi`), falling back
 to names (`PA`, `rev`, `blip`, `topup`) and b0-only series; the T1 is a `T1w`/MPRAGE/MP2RAGE
 image. *Edit…* changes any field later (for example a wrong phase-encoding sidecar), and failed
-jobs show a hint. The Group tab exports a CSV.
+jobs show a hint. The Study tab exports the cohort table and the analysis sample as CSV.
 
 Jobs run one at a time as `python -m dmriplat.pipeline …` subprocesses, so the GUI can be
 closed and reopened; the state is in `<workspace>/workspace.json` and the logs in
@@ -1121,6 +1121,57 @@ workspace and the subjects' folders, refuses foreign `Host` headers and non-JSON
 (protection against other web pages driving it). `--host 0.0.0.0` exposes it to the
 network **without authentication** — use an SSH tunnel instead
 (`ssh -L 8765:127.0.0.1:8765 server`).
+
+## Study workspace: cohort QA and participant data (`dmri-cohort`, Study tab)
+
+For a study rather than one scan: which scans can be analysed, which need a look, and why.
+
+**Automatic status of each scan** (from the files the pipeline wrote; nothing is recomputed):
+
+| status | meaning |
+|---|---|
+| pass | processed; no QA check failed and nothing unusual for the cohort |
+| review | processed, but a check of the QA report failed (its thresholds: motion < 3 mm / 3°, dropouts < 2 % of slices, b0 agreement > 0.9, SNR > 15, brain mask 700–2500 ml, tensor residual < 0.08, …) **or** a measure is unusual for the cohort |
+| failed | the last run failed or was interrupted and there is no result |
+| not processed | never run (or queued / running) |
+
+*Unusual for the cohort*: more than 3.5 robust standard deviations (median ± 1.4826 × median
+absolute deviation) from the scans with the same protocol (shells, voxel size, scanner), when
+there are at least 8 of them; only the suspicious side counts (high motion, low SNR; both sides
+for FA, MD and brain volume). Measures: maximum translation, mean framewise displacement, slice
+dropouts, SNR (b0), b0 agreement after distortion correction, brain-mask volume, tensor residual,
+FA and white-matter MD. Each flag says why, e.g. "FA median (brain): 0.378, unusual for the
+cohort (−6.6 robust SD)". From 0.27 the QA report also writes its checks to `qa_checks.json`;
+for scans processed earlier, the checks that can be redone from the step reports are used.
+
+**Review decisions** — accept, review, exclude, reprocess — with a note and the reviewer's name.
+A decision never changes the automatic status; earlier decisions stay in the history
+(`workspace.json`, key `review`), so the final sample can be traced. **Analysis sample**:
+processed scans that a reviewer accepted, or that passed and were not excluded, sent back for
+review or marked for reprocessing.
+
+**Participant data**: a CSV or TSV (BIDS `participants.tsv`, a spreadsheet export) with one row
+per participant or per session. The ID column is found by name (`participant_id`, `subject`,
+`id`, …; first column otherwise) and matched with or without `sub-` and case; a session column
+(`session_id`, `session`, `visit`, …) matches `ses-` labels. Reported, not hidden: scans without a
+row, rows without a scan, duplicate rows (the first is used) and matches made by number only
+(`sub-007` ↔ `7`), to check. The columns then appear in the table, colour the cohort plots
+(e.g. by group or site) and go into the exports.
+
+```bash
+dmri-cohort summary ~/dmriplat_workspace                      # counts, protocols, what to look at
+dmri-cohort metadata ~/dmriplat_workspace participants.tsv    # import and match a participant table
+dmri-cohort review ~/dmriplat_workspace sub-07 exclude --note "motion in the b2800 shell" --reviewer AA
+dmri-cohort export ~/dmriplat_workspace cohort.csv            # every scan, measures, metadata, decisions
+dmri-cohort export ~/dmriplat_workspace sample.csv --sample   # the analysis sample only
+```
+
+The **Study** tab shows the same: counts (click one to filter the table), scanners and
+protocols, the participant-table import with its matching report, one strip per measure with a
+dot per scan (click a dot to open that scan's QA report; red ring = unusual for the cohort;
+colour by any participant column), and the table of scans with their reasons, decisions and
+notes. The former Group table (every measure per subject, incl. microstructure and connectome
+columns) is under *All measures per subject*. Group statistics come next (roadmap 0.28).
 
 ## Registration (`dmriplat.register`)
 

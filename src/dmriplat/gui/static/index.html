@@ -49,7 +49,8 @@ nav button.act{color:var(--text);border-bottom-color:var(--accent)}
 .tab.act{display:block}
 #tab-viewer.act{display:flex;padding:0}
 button.b,select,input[type=text],input[type=number]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit}
-button.b{cursor:pointer}
+button.b,a.b{cursor:pointer}
+a.b{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;text-decoration:none;font-size:13px}
 button.b:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
@@ -83,6 +84,17 @@ pre.log{background:#0b0e13;border:1px solid var(--line);border-radius:6px;paddin
 .badge.done{color:var(--ok);border-color:#285f45}.badge.failed,.badge.interrupted{color:var(--bad);border-color:#6a2b31}
 .badge.running{color:var(--accent);border-color:#2b4c78}.badge.queued{color:var(--warn)}
 iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border-radius:6px;background:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
+.kpi b{display:block;font-size:22px;font-weight:600}.kpi span{font-size:12px;color:var(--muted)}
+.kpi.sel{border-color:var(--accent)}
+.chip{display:inline-block;width:auto;font-size:11px;padding:1px 8px;border-radius:9px;border:1px solid var(--line);white-space:nowrap}
+#cohTable a{color:var(--accent);white-space:nowrap}#cohTable td:nth-child(2){white-space:nowrap}
+.chip.pass{color:var(--ok);border-color:#285f45}.chip.review{color:var(--warn);border-color:#6b5a26}
+.chip.failed{color:var(--bad);border-color:#6a2b31}.chip.excl{color:var(--muted);text-decoration:line-through}
+.strip{display:grid;grid-template-columns:230px 1fr;align-items:center;gap:8px;margin:2px 0}
+.strip svg circle{cursor:pointer}
+.reasons{font-size:12px;color:var(--muted);min-width:260px;max-width:420px;white-space:normal}
 </style>
 </head>
 <body>
@@ -105,7 +117,7 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
       <button data-t="bundles">Bundles</button>
       <button data-t="connectome">Connectome</button>
       <button data-t="qa">QA report</button>
-      <button data-t="group">Group</button>
+      <button data-t="study">Study</button>
       <button data-t="models">Models</button>
     </nav>
     <div class="tab act" id="tab-overview"></div>
@@ -140,7 +152,7 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
     <div class="tab" id="tab-bundles"></div>
     <div class="tab" id="tab-connectome"></div>
     <div class="tab" id="tab-qa"></div>
-    <div class="tab" id="tab-group"></div>
+    <div class="tab" id="tab-study"></div>
     <div class="tab" id="tab-models"></div>
   </section>
 </main>
@@ -214,7 +226,7 @@ async function showTab(t) {
     }
   }
   ({overview: renderOverview, run: renderRun, jobs: renderJobs, viewer: initViewer, bundles: renderBundles,
-    connectome: renderConnectome, qa: renderQA, group: renderGroup, models: renderModels})[t]?.();
+    connectome: renderConnectome, qa: renderQA, study: renderStudy, models: renderModels})[t]?.();
 }
 
 // ------------------------------------------------------------------ status & subjects
@@ -847,8 +859,123 @@ function renderQA() {
     } catch (e) { $('#qaBody').innerHTML = `<p class="muted">Methods unavailable: ${esc(e.message)}</p>`; } };
   $$('[data-qv]').forEach(b => b.onclick = () => show(b.dataset.qv)); show('report');
 }
-async function renderGroup() {
-  const rows = await api('/api/group'), el = $('#tab-group');
+// ------------------------------------------------------------------ study workspace (cohort)
+let COH = null, COH_FILTER = 'all', COH_COLOR = '';
+const PALETTE = ['#4a9eff', '#f5a623', '#7ed321', '#d0021b', '#bd10e0', '#50e3c2', '#f8e71c', '#b8b8b8'];
+const fmt = v => v == null ? '' : (typeof v === 'number' ? (Math.abs(v) < 0.01 && v !== 0 ? v.toExponential(2) : +v.toFixed(3)) : v);
+const decOf = r => (r.decision || {}).decision || '';
+const chip = r => { const d = decOf(r);
+  if (d === 'exclude') return '<span class="chip excl">excluded</span>';
+  const st = r.auto_status, cls = st === 'pass' ? 'pass' : st === 'review' ? 'review' : st === 'failed' ? 'failed' : '';
+  return `<span class="chip ${cls}">${esc(st)}</span>` + (d && d !== 'review' ? ` <span class="chip ${d === 'accept' ? 'pass' : ''}">${esc(d)}</span>` : (d === 'review' ? ' <span class="chip review">to review</span>' : '')); };
+const FILTERS = {all: () => true, review: r => r.auto_status === 'review' && !decOf(r), failed: r => r.state === 'failed',
+  notproc: r => ['not processed', 'running', 'queued'].includes(r.state), excluded: r => decOf(r) === 'exclude',
+  sample: r => r.in_sample, passed: r => r.auto_status === 'pass', processed: r => r.state === 'processed', reviewed: r => !!decOf(r)};
+async function renderStudy() {
+  const el = $('#tab-study');
+  try { COH = await api('/api/cohort'); } catch (e) { el.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  const S = COH.summary;
+  if (!S.scans) { el.innerHTML = '<div class="card"><h3>Study</h3><p class="muted">No subjects yet. Add them with “+ Add” (or download a cohort from OpenNeuro there), run the pipeline, and this page shows the whole study: which scans passed the quality checks, which need a look, and your decisions.</p></div>'; return; }
+  const k = (key, n, label, f, tip) => `<div class="kpi ${COH_FILTER === f ? 'sel' : ''}" data-f="${f}" title="${esc(tip)}"><b>${n}</b><span>${label}</span></div>`;
+  const mcols = COH.metadata_columns || [];
+  el.innerHTML = `
+  <div class="card"><h3>Study overview</h3>
+    <div class="kpis">
+      ${k('scans', S.scans, `scans · ${S.participants} participants`, 'all', 'all scans in this workspace')}
+      ${k('processed', S.processed, 'processed', 'processed', 'pipeline finished')}
+      ${k('passed', S.passed, 'passed automatic checks', 'passed', 'no QA check failed and nothing unusual for the cohort')}
+      ${k('review', S.need_review, 'need review', 'review', 'a QA check failed or a measure is unusual for the cohort: look and decide')}
+      ${k('failed', S.failed, 'failed processing', 'failed', 'the last run failed: see Jobs for the log')}
+      ${k('np', S.not_processed + S.running_or_queued, 'not processed yet', 'notproc', 'never run, or queued/running now')}
+      ${k('rev', S.reviewed, 'reviewed', 'reviewed', 'a reviewer recorded a decision')}
+      ${k('excl', S.excluded, 'excluded', 'excluded', 'excluded by a reviewer')}
+      ${k('sample', S.analysis_sample, 'in the analysis sample', 'sample', 'processed and either passed (not excluded) or accepted by a reviewer')}
+    </div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">Missing acquisitions: ${S.missing_t1} scan(s) without a T1, ${S.missing_distortion_scan} without a reverse phase-encoded scan or field map.
+      Unusual = ${esc(COH.outlier_rule)}. Click a box to filter the table.</p></div>
+  <div class="grid2">
+    <div class="card"><h3>Scanners and protocols</h3><table><tr><th>scans</th><th>scanner</th><th>field</th><th>shells (b)</th><th>voxel (mm)</th></tr>
+      ${COH.protocols.map(p => `<tr><td>${p.scans}</td><td>${esc(p.scanner || (p.shells ? '?' : p.protocol))}</td><td>${p.field_T ? p.field_T + ' T' : ''}</td><td>${esc(p.shells || '')}</td><td>${esc(p.voxel_mm || '')}</td></tr>`).join('')}</table>
+      <p class="muted" style="font-size:12px">Scans are compared with others of the same protocol (shells, voxel size, scanner).</p></div>
+    <div class="card"><h3>Participant data</h3>
+      <p class="muted" style="font-size:12px;margin-top:0">A table with one row per participant (or per session): CSV or TSV, e.g. BIDS <code>participants.tsv</code>, with columns such as group, age, sex, site. It is matched to the scans by participant ID (with or without “sub-”) and session.</p>
+      <div class="row"><input type="file" id="metaFile" accept=".csv,.tsv,.txt"> <button class="b" id="metaGo">Import</button></div>
+      <div id="metaRep" style="font-size:12px">${metaReport(COH.metadata)}</div></div>
+  </div>
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Measures across the cohort</h3>
+    <span class="muted" style="font-size:12px">colour by <select id="cohColor"><option value="">status</option>${mcols.map(c => `<option ${c === COH_COLOR ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></span></div>
+    <p class="muted" style="font-size:12px">One dot per processed scan. Click a dot to open that scan's QA report. Red rings: unusual for the cohort on this measure.</p>
+    <div id="strips"></div><div id="legend" class="row" style="font-size:12px"></div></div>
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Scans <span class="muted" style="font-weight:400">(${esc(COH_FILTER === 'all' ? 'all' : COH_FILTER)})</span></h3>
+    <span class="row"><input type="text" id="reviewer" placeholder="your name (reviewer)" style="width:170px">
+      <a class="b" href="/api/cohort/export" download>Export table (CSV)</a> <a class="b" href="/api/cohort/export?sample=1" download>Export analysis sample (CSV)</a></span></div>
+    <div style="overflow:auto"><table id="cohTable"></table></div>
+    <p class="muted" style="font-size:12px">Decisions: <b>accept</b> (keep, after looking), <b>review</b> (look again later), <b>exclude</b> (leave out of the analysis), <b>reprocess</b> (run again, e.g. with other options). Each decision keeps its note, reviewer and time, and earlier decisions stay in the history, so the analysis sample can be traced.</p></div>
+  <details class="card"><summary>All measures per subject (the former Group table)</summary><div id="groupOld"></div></details>`;
+  try { $('#reviewer').value = localStorage.getItem('dmriplat_reviewer') || ''; } catch (e) {}
+  $('#reviewer').onchange = () => { try { localStorage.setItem('dmriplat_reviewer', $('#reviewer').value); } catch (e) {} };
+  $$('.kpi').forEach(b => b.onclick = () => { COH_FILTER = b.dataset.f; renderStudy(); });
+  $('#cohColor').onchange = () => { COH_COLOR = $('#cohColor').value; drawStrips(); };
+  $('#metaGo').onclick = async () => {
+    const f = $('#metaFile').files[0]; if (!f) { $('#metaRep').innerHTML = '<span class="bad">Choose a file first.</span>'; return; }
+    try { const rep = await post('/api/cohort/metadata', {text: await f.text(), source: f.name}); COH_COLOR = ''; await renderStudy(); }
+    catch (e) { $('#metaRep').innerHTML = `<span class="bad">${esc(e.message)}</span>`; } };
+  drawStrips(); drawTable();
+  $('details.card').ontoggle = function () { if (this.open) renderGroup($('#groupOld')); };
+}
+function metaReport(m) {
+  if (!m) return '<span class="muted">No participant table imported yet.</span>';
+  const li = (a, f) => a.slice(0, 12).map(f).join(', ') + (a.length > 12 ? ` … (+${a.length - 12})` : '');
+  return `<p style="margin:6px 0"><b>${esc(m.source || 'table')}</b>: ${m.n_matched} scan(s) matched from ${m.n_rows} row(s), by column <code>${esc(m.id_column)}</code>${m.session_column ? ` and <code>${esc(m.session_column)}</code>` : ''}. Columns: ${esc((m.columns || []).join(', '))}.</p>`
+    + (m.scans_without_metadata.length ? `<p class="warn" style="margin:4px 0">Scans without a row (${m.scans_without_metadata.length}): ${esc(li(m.scans_without_metadata, x => x))}</p>` : '')
+    + (m.rows_without_scan.length ? `<p class="warn" style="margin:4px 0">Rows without a scan (${m.rows_without_scan.length}): ${esc(li(m.rows_without_scan, x => x.participant + (x.session ? '/' + x.session : '')))}</p>` : '')
+    + (m.duplicate_rows.length ? `<p class="bad" style="margin:4px 0">Duplicate rows (${m.duplicate_rows.length}; only the first is used): ${esc(li(m.duplicate_rows, x => `${x.participant} (rows ${x.first_row} and ${x.row})`))}</p>` : '')
+    + (m.matched_by_number.length ? `<p class="warn" style="margin:4px 0">Matched by number only, please check (${m.matched_by_number.length}): ${esc(li(m.matched_by_number, x => x.scan + ' ↔ ' + x.row_id))}</p>` : '');
+}
+function drawStrips() {
+  const rows = COH.rows.filter(r => r.state === 'processed');
+  const cats = COH_COLOR ? [...new Set(rows.map(r => (r.metadata || {})[COH_COLOR] ?? 'missing'))] : [];
+  const color = r => COH_COLOR ? PALETTE[cats.indexOf((r.metadata || {})[COH_COLOR] ?? 'missing') % PALETTE.length]
+    : (decOf(r) === 'exclude' ? '#555' : r.auto_status === 'review' ? 'var(--warn)' : 'var(--ok)');
+  const W = 620, H = 30;
+  $('#strips').innerHTML = COH.measures.map(m => {
+    const pts = rows.filter(r => r[m.key] != null); if (!pts.length) return '';
+    const v = pts.map(r => r[m.key]), lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo;
+    const jit = i => 8 + ((i * 7919) % 15);
+    return `<div class="strip"><span style="font-size:12px">${esc(m.label)}<br><span class="muted">${sp > 0 ? fmt(lo) + ' – ' + fmt(hi) : 'all ' + fmt(lo)}</span></span>
+      <svg width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="max-width:${W}px;height:${H}px;background:var(--panel2);border-radius:4px">
+      ${pts.map((r, i) => { const x = sp > 0 ? 8 + (r[m.key] - lo) / sp * (W - 16) : W / 2, out = (r.cohort_flags || []).some(f => f.startsWith(m.label));
+        return `<circle cx="${x.toFixed(1)}" cy="${jit(i)}" r="4.5" fill="${color(r)}" ${out ? 'stroke="var(--bad)" stroke-width="2.2"' : 'stroke="#0006"'} data-scan="${esc(r.scan)}"><title>${esc(r.scan)}: ${esc(fmt(r[m.key]))}${COH_COLOR ? ' · ' + esc((r.metadata || {})[COH_COLOR] ?? 'missing') : ''}</title></circle>`; }).join('')}</svg></div>`;
+  }).join('') || '<p class="muted">No processed scans yet.</p>';
+  $('#legend').innerHTML = COH_COLOR ? cats.map((c, i) => `<span><span style="color:${PALETTE[i % PALETTE.length]}">●</span> ${esc(c)}</span>`).join(' &nbsp; ')
+    : '<span><span class="ok">●</span> passed</span> &nbsp; <span><span class="warn">●</span> needs review</span> &nbsp; <span style="color:#555">●</span> excluded';
+  $$('#strips circle').forEach(c => c.onclick = () => openScan(c.dataset.scan));
+}
+async function openScan(scan) { await selectSubject(scan); showTab('qa'); }
+function drawTable() {
+  const rows = COH.rows.filter(FILTERS[COH_FILTER] || FILTERS.all), mcols = COH.metadata_columns || [];
+  const meas = [['max_translation_mm', 'max transl. mm'], ['mean_fd_mm', 'mean FD mm'], ['outlier_slices_pct', 'dropouts %'], ['snr_b0', 'SNR b0'],
+    ['b0_agreement_after', 'b0 agreement'], ['FA_median', 'FA'], ['brain_volume_ml', 'brain ml']];
+  $('#cohTable').innerHTML = `<tr><th>scan</th><th>status</th><th>why</th><th>decision</th><th>note</th>${mcols.map(c => `<th>${esc(c)}</th>`).join('')}${meas.map(m => `<th>${m[1]}</th>`).join('')}</tr>`
+    + rows.map(r => { const d = r.decision || {}, hist = (d.history || []).map(h => `${h.decision} (${h.reviewer || '?'}, ${new Date(h.time * 1000).toLocaleDateString()}): ${h.note || ''}`).join('\n');
+      return `<tr><td><a href="#" data-open="${esc(r.scan)}">${esc(r.scan)}</a></td><td>${chip(r)}</td>
+      <td class="reasons">${esc((r.reasons || []).join('; ') || (r.state === 'failed' ? (r.last_error || 'see Jobs') : (r.cohort_note || '')))}</td>
+      <td><select data-dec="${esc(r.scan)}"><option value="">—</option>${['accept', 'review', 'exclude', 'reprocess'].map(x => `<option ${x === d.decision ? 'selected' : ''}>${x}</option>`).join('')}</select></td>
+      <td><input type="text" data-note="${esc(r.scan)}" value="${esc(d.note || '')}" placeholder="why" style="width:170px" title="${esc(hist ? 'earlier decisions:\n' + hist : '')}"></td>
+      ${mcols.map(c => `<td>${esc((r.metadata || {})[c] ?? '')}</td>`).join('')}${meas.map(m => `<td>${esc(fmt(r[m[0]]))}</td>`).join('')}</tr>`; }).join('')
+    + (rows.length ? '' : `<tr><td colspan="9" class="muted">No scans in this view.</td></tr>`);
+  $$('[data-open]').forEach(a => a.onclick = e => { e.preventDefault(); openScan(a.dataset.open); });
+  const save = async scan => {
+    try { await post('/api/cohort/review', {scan, decision: $(`[data-dec="${CSS.escape(scan)}"]`).value || null,
+      note: $(`[data-note="${CSS.escape(scan)}"]`).value, reviewer: $('#reviewer').value});
+      const keepF = COH_FILTER; COH_FILTER = keepF; await renderStudy(); }
+    catch (e) { alertBox(e.message); } };
+  $$('[data-dec]').forEach(s => s.onchange = () => save(s.dataset.dec));
+  $$('[data-note]').forEach(i => i.onchange = () => { if ($(`[data-dec="${CSS.escape(i.dataset.note)}"]`).value) save(i.dataset.note); });
+}
+const alertBox = m => { const d = document.createElement('div'); d.className = 'card bad'; d.textContent = m; $('#tab-study').prepend(d); setTimeout(() => d.remove(), 6000); };
+async function renderGroup(target) {
+  const rows = await api('/api/group'), el = target || $('#tab-study');
   if (!rows.length) { el.innerHTML = '<p class="muted">No subjects.</p>'; return; }
   const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
   el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h3>All subjects</h3><button class="b" id="csvBtn">Export CSV</button></div>

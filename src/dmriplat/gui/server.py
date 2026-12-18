@@ -883,6 +883,29 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"label": int(np.asarray(img.dataobj[tuple(v)]))})
             if api == ["group"]:
                 return self._json(group_table(self.ws))
+            if api == ["cohort"]:
+                from ..cohort import cohort
+                return self._json(cohort(self.ws))
+            if api == ["cohort", "export"]:  # CSV of the cohort table, or of the analysis sample
+                import csv as _csv
+                import io as _io
+                from ..cohort import cohort, export_rows
+                cols, rows = export_rows(cohort(self.ws), q.get("sample") == "1")
+                buf = _io.StringIO()
+                w = _csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
+                w.writeheader()
+                for r in rows:
+                    w.writerow({k: ("" if v is None else v) for k, v in r.items()})
+                body = buf.getvalue().encode("utf-8")
+                name = "dmriplat_analysis_sample.csv" if q.get("sample") == "1" else "dmriplat_cohort.csv"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if api[0] == "jobs" and len(api) == 1:
                 jobs = self.ws.get()["jobs"]
                 for j in jobs.values():
@@ -954,6 +977,20 @@ class Handler(BaseHTTPRequestHandler):
                 rec["id"] = sid
                 self.ws.update(lambda d: d["subjects"].__setitem__(sid, rec))
                 return self._json(rec)
+            if api == ["cohort", "metadata"]:
+                from ..cohort import import_metadata
+                text = body.get("text") or ""
+                if not text.strip():
+                    return self._err(400, "the participant table is empty")
+                return self._json(import_metadata(self.ws, text, body.get("source", ""), body.get("id_column") or None,
+                                                  body.get("session_column")))
+            if api == ["cohort", "review"]:
+                from ..cohort import set_decision
+                try:
+                    return self._json(set_decision(self.ws, body["scan"], body.get("decision") or None,
+                                                   body.get("note", ""), body.get("reviewer", "")))
+                except KeyError:
+                    return self._err(404, "no such scan")
             if api == ["fetch"]:
                 st = self.ws.root / "fetch_status.json"
                 if st.exists() and json.loads(st.read_text(encoding="utf-8")).get("running"):

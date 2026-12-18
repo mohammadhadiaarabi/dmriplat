@@ -2,6 +2,17 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.27.0
+
+Cohort management (the second milestone of the roadmap): a **Study** tab and `dmri-cohort`.
+
+- **Study overview** of every scan in the workspace: how many were processed, passed the automatic checks, need review, failed or are not processed yet; scans without a T1 or a distortion scan; the scanners and protocols in the study.
+- **Automatic status per scan**: *review* when a check of the QA report failed or a measure is unusual for the cohort (more than 3.5 robust standard deviations from scans with the same protocol, from 8 scans on), with the reason written out, e.g. "FA median (brain): 0.378, unusual for the cohort (−6.6 robust SD)".
+- **Measures across the cohort**: one strip per measure (motion, dropouts, SNR, distortion agreement, brain volume, tensor residual, FA, MD), a dot per scan; click a dot to open that scan's QA report; colour by any participant column.
+- **Review decisions** (accept, review, exclude, reprocess) with a note and the reviewer's name; earlier decisions are kept, so the analysis sample can be traced. Export the cohort table or the analysis sample as CSV.
+- **Participant data**: import a CSV/TSV (e.g. `participants.tsv`), matched by participant and session with or without `sub-`/`ses-`; scans without a row, rows without a scan, duplicate rows and matches by number only are listed.
+- The QA report now also writes its checks as data (`qa_checks.json`). The Group table is kept inside the Study tab (*All measures per subject*).
+
 ## 0.26.0
 
 Reliability (the first milestone of the roadmap).

@@ -243,6 +243,14 @@ def build_report(out_dir, summary: dict, imported, fit, formats=("html",)) -> Pa
         for f in rep.get("findings", []):
             if f.get("level") in ("warning", "error"):
                 findings.append(f"[{name}] {f['message']}")
+    try:  # the same checks as data, for the study workspace (dmriplat.cohort)
+        (out / "qa_checks.json").write_text(json.dumps({
+            "checks": [{"ok": c[0] == OK, "label": c[1], "value": str(c[2])} for c in checks],
+            "metrics": {k: (round(float(v), 4) if isinstance(v, (int, float, np.floating)) else v)
+                        for k, v in metrics.items()},
+            "brain_volume_ml": round(vol_ml, 1), "findings": findings}, indent=2) + "\n", encoding="utf-8")
+    except Exception:  # never let this stop the report
+        pass
 
     plt.rcParams["savefig.dpi"] = 150          # streamlines and peaks are rasterised at this resolution
     with (PdfPages(pdf_path) if "pdf" in formats else nullcontext()) as real_pdf:
