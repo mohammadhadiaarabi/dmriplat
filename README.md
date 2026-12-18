@@ -79,6 +79,11 @@ measure unusual for the cohort), failed or are not processed yet. Import a parti
 (click one to open that scan's QA report), record a decision per scan (accept, exclude, …) with
 a note, and export the analysis sample. On the command line: `dmri-cohort`.
 
+The **Export** tab hands the study to the statistics software you use (R, Python, SPSS, JASP,
+FSL, SPM): every map warped to MNI space through each scan's own T1, and CSV tables (one row per
+scan with all measures and the participant columns, tract profiles, region means, connectome
+matrices). On the command line: `dmri-export`.
+
 ## New to diffusion MRI? The guided mode
 
 You do not need to know the methods to build a pipeline. **Run pipeline → Guided** asks three

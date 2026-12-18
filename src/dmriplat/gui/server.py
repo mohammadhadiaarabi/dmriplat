@@ -218,6 +218,29 @@ def fetch_and_add(ws, req: dict, status_path: Path) -> None:
     threading.Thread(target=work, daemon=True).start()
 
 
+def run_export(ws, req: dict, status_path: Path) -> None:
+    """Export the study for analysis elsewhere (dmriplat.export) in a thread; progress in
+    ``status_path`` (polled by the GUI)."""
+    from ..export import export_study
+    lines = []
+
+    def log(m):
+        lines.append(str(m))
+        status_path.write_text(json.dumps({"running": True, "log": lines[-300:]}), encoding="utf-8")
+
+    def work():
+        try:
+            res = float(req.get("res") or 2)
+            s = export_study(ws, None, req.get("sample") or "analysis", res if res in (1.0, 2.0) else 2.0,
+                             req.get("maps") or None, bool(req.get("do_maps", True)), bool(req.get("do_tables", True)), log=log)
+            status_path.write_text(json.dumps({"running": False, "ok": True, "summary": s, "log": lines[-300:]}), encoding="utf-8")
+        except Exception as exc:  # reported to the GUI
+            lines.append(f"error: {exc}")
+            status_path.write_text(json.dumps({"running": False, "ok": False, "log": lines[-300:]}), encoding="utf-8")
+    status_path.write_text(json.dumps({"running": True, "log": ["starting…"]}), encoding="utf-8")
+    threading.Thread(target=work, daemon=True).start()
+
+
 def workflow_args(s: dict, opt: dict, out: Path) -> list:
     """A job whose options carry a workflow (modules): written to the output folder and run with
     dmri-workflow (which resumes unchanged steps)."""
@@ -745,6 +768,15 @@ class Handler(BaseHTTPRequestHandler):
             if api == ["fetch"]:
                 f = self.ws.root / "fetch_status.json"
                 return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
+            if api == ["export"]:  # progress of the running export, or the last one
+                f = self.ws.root / "export_status.json"
+                return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
+            if api == ["export", "options"]:  # what an export of the sample would contain
+                from ..export import available
+                try:
+                    return self._json(available(self.ws, q.get("sample", "analysis")))
+                except ValueError as exc:
+                    return self._err(400, str(exc))
             if api == ["workflow", "modules"]:
                 from ..workflow import schema
                 return self._json(schema())
@@ -991,6 +1023,12 @@ class Handler(BaseHTTPRequestHandler):
                                                    body.get("note", ""), body.get("reviewer", "")))
                 except KeyError:
                     return self._err(404, "no such scan")
+            if api == ["export"]:
+                st = self.ws.root / "export_status.json"
+                if st.exists() and json.loads(st.read_text(encoding="utf-8")).get("running"):
+                    return self._err(409, "an export is already running")
+                run_export(self.ws, body, st)
+                return self._json({"started": True})
             if api == ["fetch"]:
                 st = self.ws.root / "fetch_status.json"
                 if st.exists() and json.loads(st.read_text(encoding="utf-8")).get("running"):

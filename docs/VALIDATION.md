@@ -70,6 +70,7 @@ relative tolerance 10⁻⁴), so any change to the results fails the tests until
 | Cerebellum | atlas file reading, tract classification, network check, parcel filling | constructed cases | pass | Test (`test_cerebellum.py`) |
 | T1 parcellation (BrainChop) | label tables (84 regions), swapped-hemisphere check, functional parcels moved into compatible regions | constructed cases | pass | Test (`test_t1_parcellation.py`) |
 | GPU code (Metal, CUDA) | each GPU step vs the CPU code | NumPy reference | e.g. eddy motion within 0.07 mm / 0.05°, NODDI 99.99 % identical, TractSeg 1.8 × 10⁻⁷ | `dmri-gpu-check` on the user's machine |
+| Export to MNI space and CSV (`dmri-export`) | maps that are linear in position through known affine + displacement + rigid transforms; region means; group mean/SD | analytic values | MNI values within 2 × 10⁻⁵; group mean and SD exact; region mean and median exact; real scan (ds001226 CON01) aligned with the template, FA–template correlation peaks at zero shift | Test (`test_export.py`) + documented |
 | Methods text, glossary, guided mode, file encoding, app launcher, Windows paths | behaviour | — | tested | Test |
 
 ## 3. Whole pipeline on real data

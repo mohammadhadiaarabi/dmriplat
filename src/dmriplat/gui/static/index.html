@@ -88,6 +88,9 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
 .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
 .kpi b{display:block;font-size:22px;font-weight:600}.kpi span{font-size:12px;color:var(--muted)}
 .kpi.sel{border-color:var(--accent)}
+.xchk{display:inline-flex;align-items:center;gap:5px;margin:3px 12px 3px 0;font-size:13px}.xchk input{width:auto}
+#xOut a{color:var(--accent)}
+#xLog{max-height:220px;overflow:auto;font-size:12px;background:var(--panel2);padding:8px;border-radius:6px;white-space:pre-wrap}
 .chip{display:inline-block;width:auto;font-size:11px;padding:1px 8px;border-radius:9px;border:1px solid var(--line);white-space:nowrap}
 #cohTable a{color:var(--accent);white-space:nowrap}#cohTable td:nth-child(2){white-space:nowrap}
 .chip.pass{color:var(--ok);border-color:#285f45}.chip.review{color:var(--warn);border-color:#6b5a26}
@@ -118,6 +121,7 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
       <button data-t="connectome">Connectome</button>
       <button data-t="qa">QA report</button>
       <button data-t="study">Study</button>
+      <button data-t="export">Export</button>
       <button data-t="models">Models</button>
     </nav>
     <div class="tab act" id="tab-overview"></div>
@@ -153,6 +157,7 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
     <div class="tab" id="tab-connectome"></div>
     <div class="tab" id="tab-qa"></div>
     <div class="tab" id="tab-study"></div>
+    <div class="tab" id="tab-export"></div>
     <div class="tab" id="tab-models"></div>
   </section>
 </main>
@@ -226,7 +231,90 @@ async function showTab(t) {
     }
   }
   ({overview: renderOverview, run: renderRun, jobs: renderJobs, viewer: initViewer, bundles: renderBundles,
-    connectome: renderConnectome, qa: renderQA, study: renderStudy, models: renderModels})[t]?.();
+    connectome: renderConnectome, qa: renderQA, study: renderStudy, export: renderExport, models: renderModels})[t]?.();
+}
+
+
+// ------------------------------------------------------------------ export for analysis elsewhere
+let XO = null, XSAMPLE = 'analysis', XTIMER = null;
+const XMAPHELP = {FA: 'fractional anisotropy (DTI)', MD: 'mean diffusivity', AD: 'axial diffusivity', RD: 'radial diffusivity'};
+async function renderExport() {
+  const el = $('#tab-export');
+  try { XO = await api('/api/export/options?sample=' + XSAMPLE); } catch (e) { el.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  const st = await api('/api/export').catch(() => ({}));
+  el.innerHTML = `
+  <div class="card"><h3>Export for analysis</h3>
+    <p class="muted" style="margin-top:0">dmriplat prepares the data; the statistics are done in the software you choose
+      (R, Python, SPSS, JASP, Excel for tables; FSL randomise, SPM or nilearn for maps). This puts everything in one folder,
+      with a README that explains each file.</p>
+    <div class="field"><span>Scans</span><select id="xSample">
+      <option value="analysis" ${XSAMPLE === 'analysis' ? 'selected' : ''}>the analysis sample (Study tab)</option>
+      <option value="processed" ${XSAMPLE === 'processed' ? 'selected' : ''}>every processed scan not excluded</option></select>
+      <span class="muted">${XO.scans} scan(s)</span></div>
+    <h4 style="margin:14px 0 4px"><label class="xchk"><input type="checkbox" id="xMaps" checked> Maps in MNI space</label></h4>
+    <p class="muted" style="font-size:12px;margin:0 0 6px">Every brain is warped to the same standard brain (${esc(XO.space)}), so the same voxel
+      is the same place in everyone: needed for voxel-wise analysis. Uses each scan's own T1 (${XO.scans_with_t1_warp} of ${XO.scans} scans have one;
+      the others get tables only).</p>
+    <div id="xMapList">${XO.maps.length ? XO.maps.map(m => `<label class="xchk" title="${esc(XMAPHELP[m.name] || m.name.replace(/_/g, ' '))}">
+      <input type="checkbox" class="xm" value="${esc(m.name)}" checked> ${esc(m.name)} <span class="muted">(${m.n})</span></label>`).join('')
+      : '<span class="muted">no scan with a T1 and diffusion maps in this sample</span>'}</div>
+    <div class="field"><span>Voxel size</span><select id="xRes"><option value="2" selected>2 mm (recommended: close to the diffusion resolution, small files)</option>
+      <option value="1">1 mm (matches 1 mm atlases; 8 × larger files)</option></select><span></span></div>
+    <h4 style="margin:14px 0 4px"><label class="xchk"><input type="checkbox" id="xTables" checked> Tables (CSV)</label></h4>
+    <p class="muted" style="font-size:12px;margin:0">One row per scan with every measure and your participant columns (group, age…), ready for SPSS, JASP,
+      R or Excel; tract profiles node by node; region means for each atlas; connectome matrices with region names.</p>
+    <div class="row" style="margin-top:12px"><button class="b primary" id="xGo">Export</button>
+      <span class="muted" style="font-size:12px">to ${esc(XO.folder)}</span></div>
+    <div id="xOut"></div></div>
+  <div class="card"><h3>Using the export</h3>
+    <ul style="font-size:13px;margin:0;padding-left:18px">
+      <li><b>Comparing groups or correlating with a score</b>: open <code>tables/measures.csv</code>; each row is a scan, each column a measure
+        (<code>measures_dictionary.csv</code> says what each column is). Your participant columns are included.</li>
+      <li><b>Along a tract</b>: <code>tables/tract_profiles.csv</code> has one row per bundle, measure and node (long format; pivot it if your software wants one column per node).</li>
+      <li><b>Voxel-wise</b>: the <code>sub-*/…/dwi</code> maps share one grid. Use <code>group/…desc-coverage_mask</code> (e.g. above 0.9) as the mask,
+        and look at <code>group/…param-FA_desc-mean</code> over the template T1 to check the alignment.</li>
+      <li><b>Check first</b>: open the alignment figure of each scan (<code>figures/</code>); <code>tables/scans.csv</code> gives the same checks as numbers and flags scans that fit less well than the others.</li>
+    </ul></div>`;
+  $('#xSample').onchange = e => { XSAMPLE = e.target.value; renderExport(); };
+  $('#xMaps').onchange = e => { $('#xMapList').style.opacity = e.target.checked ? 1 : .4; $('#xRes').disabled = !e.target.checked; };
+  $('#xGo').onclick = startExport;
+  if (st.running || st.log?.length) showExport(st);
+  if (st.running) pollExport();
+}
+async function startExport() {
+  const maps = $$('.xm').filter(x => x.checked).map(x => x.value);
+  const body = {sample: XSAMPLE, res: +$('#xRes').value, maps, do_maps: $('#xMaps').checked, do_tables: $('#xTables').checked};
+  if (!body.do_maps && !body.do_tables) { $('#xOut').innerHTML = '<p class="bad">Choose maps, tables or both.</p>'; return; }
+  if (body.do_maps && !maps.length) body.do_maps = false;
+  try { await post('/api/export', body); $('#xGo').disabled = true; pollExport(); } catch (e) { $('#xOut').innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
+}
+async function pollExport() {
+  clearTimeout(XTIMER);
+  if (!$('#tab-export').classList.contains('act')) return;
+  const st = await api('/api/export').catch(() => null);
+  if (!st) return;
+  showExport(st);
+  if (st.running) XTIMER = setTimeout(pollExport, 1500); else if ($('#xGo')) $('#xGo').disabled = false;
+}
+function showExport(st) {
+  const o = $('#xOut'); if (!o) return;
+  const s = st.summary;
+  let h = '';
+  if (s) {
+    const f = s.folder.replace(/[\\/]+$/, '');
+    const t = n => `<a href="${fileUrl(f + '/tables/' + n)}" download>${esc(n)}</a>`;
+    h += `<p class="ok" style="margin-bottom:4px">Exported ${s.scans} scan(s) in ${Math.round(s.seconds)} s to <code>${esc(f)}</code>.</p>
+      <p style="font-size:13px;margin:4px 0">${s.maps ? `Maps in MNI space for ${s.scans_with_maps} scan(s). ` : ''}Tables: ${Object.keys(s.tables).filter(n => n.endsWith('.csv')).map(t).join(' · ')}
+        · <a href="${fileUrl(f + '/README.txt')}" target="_blank">README</a></p>`;
+    const sk = Object.entries(s.skipped_maps || {}), fl = Object.entries(s.alignment_flags || {});
+    if (sk.length) h += `<p class="muted" style="font-size:12px">No maps for ${sk.length} scan(s): ${sk.map(([k, v]) => `${esc(k)} (${esc(v)})`).join('; ')}</p>`;
+    if (s.maps && s.scans_with_maps) h += `<p style="font-size:12px;margin:4px 0">Look at the alignment figure of every scan in <code>${esc(f)}/figures</code>
+      (top: T1 on the template's white matter; bottom: FA on the scan's own T1 white matter).</p>`;
+    if (fl.length) h += `<p class="warn" style="font-size:12px">Check: ${fl.map(([k, v]) => `<b>${esc(k)}</b>: ${esc(v)}`).join('<br>')}</p>`;
+  } else if (st.running) h += '<p class="muted">exporting…</p>';
+  else if (st.ok === false) h += '<p class="bad">The export failed: see the last lines below.</p>';
+  if (st.log?.length) h += `<details ${st.running || st.ok === false ? 'open' : ''}><summary class="muted" style="font-size:12px">log</summary><div id="xLog">${esc(st.log.join('\n'))}</div></details>`;
+  o.innerHTML = h;
 }
 
 // ------------------------------------------------------------------ status & subjects

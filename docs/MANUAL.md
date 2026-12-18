@@ -1103,6 +1103,7 @@ dependencies. Tabs:
 | Connectome | matrix heat map (weights, counts, lengths, FA, MD), graph measures incl. split-half reliability, hubs |
 | Run | **Advice for this data** for the selected subject (what its acquisition supports and why) and *Apply recommended options* |
 | QA report | the interactive HTML report (the PDF for older runs) |
+| Export | everything for analysis in other software: maps in MNI space and CSV tables; see *Export for analysis* |
 | Study | the whole cohort: counts (passed, need review, failed, not processed), scanners and protocols, participant data, measures across the cohort (click a dot to open that scan), review decisions, CSV export; see *Study workspace* |
 | Models | status and installation of TractSeg / AutoTrack / atlases / T1 template / Synb0 |
 
@@ -1171,7 +1172,76 @@ protocols, the participant-table import with its matching report, one strip per 
 dot per scan (click a dot to open that scan's QA report; red ring = unusual for the cohort;
 colour by any participant column), and the table of scans with their reasons, decisions and
 notes. The former Group table (every measure per subject, incl. microstructure and connectome
-columns) is under *All measures per subject*. Group statistics come next (roadmap 0.28).
+columns) is under *All measures per subject*. For analysis in other software, see *Export for analysis* (Export tab).
+
+## Export for analysis (`dmri-export`, Export tab)
+
+dmriplat does not run group statistics; it hands the study over to the software researchers
+already use (R, Python, SPSS, JASP, Excel; FSL randomise, SPM, nilearn), as one folder
+(`workspace/export/` by default) with a README explaining every file. The scans are the
+analysis sample of the Study tab, or every processed scan not excluded.
+
+**Maps in MNI space** (scans processed with a T1): every scalar map (DTI FA, MD, AD, RD and the
+`dmri-micro` maps: DKI, free water, NODDI…), the brain mask and the bias-corrected T1, on one
+grid in the space of dmriplat's T1 template (ICBM152 2009b nonlinear asymmetric,
+`MNI152NLin2009bAsym`), 2 mm (default) or 1 mm, integer MNI coordinates. Each map goes from its
+diffusion grid to MNI in a single trilinear interpolation through the transforms computed when
+the scan was processed: the nonlinear T1 → template warp (affine + demons) and the rigid
+T1 → diffusion registration. Values outside the brain mask are 0; the NIfTI header is marked
+MNI (sform/qform code 4). Files are named in the BIDS derivatives style:
+
+```
+export/sub-01/ses-pre/dwi/sub-01_ses-pre_space-MNI152NLin2009bAsym_res-2_param-FA_dwimap.nii.gz
+                          …_desc-brain_mask.nii.gz   …_T1w.nii.gz
+export/group/space-MNI152NLin2009bAsym_res-2_param-FA_desc-mean_dwimap.nii.gz   (and desc-sd)
+             space-…_desc-coverage_mask.nii.gz       (fraction of scans with brain in each voxel)
+             space-…_desc-template_T1w.nii.gz        (the template T1, as an underlay)
+```
+
+**Alignment checks.** For every scan, `figures/<scan>_…_alignment.png` shows two rows: the T1
+in MNI with the template's white matter outlined (the T1 → MNI warp) and the FA with the scan's
+own T1 white matter outlined (the T1 → diffusion registration; residual distortion of the
+diffusion data shows here, along the phase-encoding direction). The same checks as numbers in
+`scans.csv`: `fa_t1_wm_correlation` (FA against the scan's own T1 white-matter probability,
+inside the eroded brain mask) and `fa_group_correlation` (FA against the mean FA of the other
+scans, inside the brain of ≥ 90 % of scans). A scan clearly below the others (robust z < −3.5;
+for the group correlation also below 0.7) is flagged in the note column and in the Export tab.
+On ds001226 CON01, whose distortion correction was weak (no reverse phase-encoded scan), the FA
+fits its T1 white matter best after a 2 mm shift along the phase-encoding axis (correlation
+0.647 vs 0.629 unshifted): below one diffusion voxel (2.5 mm), and visible in its figure.
+
+Scans without a T1 get tables only (their maps are not warped through a
+different template, which would mix two MNI spaces in one analysis).
+
+**Tables** (`export/tables/`):
+
+| file | contents |
+|---|---|
+| `measures.csv` | one row per scan: scan, participant, session, the participant-table columns, then every scalar measure: whole-brain FA and MD, white-matter medians of the microstructure maps, the mean of each bundle × metric (TractSeg, AutoTrack), connectome graph measures, cerebellar tracts, quality (motion, dropouts, SNR) |
+| `measures_dictionary.csv` | each column of `measures.csv`: family, description, number of scans with a value |
+| `tract_profiles.csv` | bundle profiles node by node (long: scan, source, bundle, metric, node, value, streamlines) |
+| `regions.csv` | mean and median of each map in each region of each atlas the scan has (cortical/subcortical parcellations, cerebellar atlases), read in the scan's own space at every atlas voxel on its T1 grid, inside the diffusion brain mask; with the region's volume and the fraction covered by the mask |
+| `nodal_measures.csv` | graph measures of each connectome node |
+| `scans.csv` | per scan: status, review decision, whether maps were exported (and why not), T1 → template correlation, FA fit to its own T1 white matter and to the group, alignment figure, flags |
+| `connectomes/*.csv` | one file per connectome matrix (atlas × weight: count, SIFT2, mean FA…), region names as row and column headers |
+
+Column names use only letters, digits and `_` (accepted by SPSS, R, pandas); empty cells mean
+not available. Long tables are pivoted in the analysis software (R `tidyr::pivot_wider`,
+pandas `pivot_table`, SPSS *Restructure*).
+
+```bash
+dmri-export ~/dmriplat_workspace                          # analysis sample, maps (2 mm) and tables
+dmri-export ~/dmriplat_workspace --res 1 --maps FA MD NODDI_NDI
+dmri-export ~/dmriplat_workspace --no-maps --sample processed
+```
+
+**Validation.** Tests build scans whose maps are linear functions of position (which trilinear
+interpolation reproduces exactly) with known template → T1 → diffusion transforms (affine,
+displacement, oblique rotated diffusion grid): the exported MNI values equal the analytic values
+to 2 × 10⁻⁵; group mean and SD equal those of the exported maps; region means and medians equal
+the analytic values over each region. On ds001226 sub-CON01 (2.5 mm oblique DWI, T1), the
+subject's warped white matter overlaps the template's (Dice 0.84) and its FA fits its own T1
+white matter to within about 2 mm (above).
 
 ## Registration (`dmriplat.register`)
 

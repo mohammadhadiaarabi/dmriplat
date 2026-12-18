@@ -2,6 +2,14 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.28.0
+
+Export for analysis in other software: an **Export** tab and `dmri-export`. (The roadmap's statistics milestone becomes an export: group statistics are left to R, Python, SPSS, JASP, FSL or SPM.)
+
+- **Maps in MNI space**: every scalar map (FA, MD, AD, RD, DKI, free water, NODDI…), brain mask and T1 of each scan, warped in one interpolation through the scan's own nonlinear T1 → template warp and T1 → diffusion registration, onto a 2 mm or 1 mm grid of the ICBM152 2009b template; BIDS-derivatives names; group mean, SD and coverage images; an alignment figure for every scan (T1 on the template's white matter, FA on the scan's own T1 white matter) and the same checks as numbers, with scans that fit less well than the others flagged.
+- **CSV tables**: `measures.csv` (one row per scan, participant columns and every measure, with a data dictionary), tract profiles node by node, region means per atlas (in the scan's own space), nodal graph measures, connectome matrices with region names, and a per-scan record of what was exported.
+- A README in the export folder explains every file and how to use it.
+
 ## 0.27.0
 
 Cohort management (the second milestone of the roadmap): a **Study** tab and `dmri-cohort`.

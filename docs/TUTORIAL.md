@@ -281,7 +281,10 @@ From DICOM, convert with [dcm2niix](https://github.com/rordenlab/dcm2niix): it w
 Several subjects: add each one, tick them together in *Run pipeline*; the **Study** tab then
 shows the whole group: which scans passed the quality checks, which need a look and why, and
 lets you record a decision (accept, exclude, …) for each. Import a participant table (CSV/TSV with
-group, age, sex, …) there to see the groups side by side and export the analysis sample.
+group, age, sex, …) there to see the groups side by side and export the analysis sample. The
+**Export** tab then writes everything for your statistics software into `dmriplat_workspace/export`:
+`tables/measures.csv` (one row per scan, open it in SPSS, JASP, R or Excel) and the maps in MNI
+space for voxel-wise analysis. Its README explains each file.
 
 ---
 
