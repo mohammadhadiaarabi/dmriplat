@@ -441,6 +441,7 @@ def results(out: Path) -> dict:
         s = json.loads(pj.read_text(encoding="utf-8"))
         r["timings"] = s.get("timings_s")
         r["total_minutes"] = s.get("total_minutes")
+        r["peak_memory_gb"] = s.get("peak_memory_gb_max")
     vols = {}
     for name, pat in (("FA", "TENSOR/*_FA.nii.gz"), ("MD", "TENSOR/*_MD.nii.gz"), ("colour FA", "TENSOR/*_colourFA.nii.gz"),
                       ("brain mask", "TENSOR/*_mask.nii.gz"), ("preprocessed DWI", "PREPROCESSED/*_preproc.nii.gz"),
@@ -585,6 +586,7 @@ def group_table(ws: Workspace) -> list:
         if pj.exists():
             p = json.loads(pj.read_text(encoding="utf-8"))
             row["minutes"] = p.get("total_minutes")
+            row["peak_memory_gb"] = p.get("peak_memory_gb_max")
             try:
                 ed = json.loads(Path(p["steps"]["eddy"]["report"]).read_text(encoding="utf-8"))
                 row["max_motion_mm"] = ed.get("motion", {}).get("max_translation_mm")

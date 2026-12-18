@@ -116,9 +116,9 @@ ul.plain{margin:6px 0 0;padding-left:18px} ul.plain li{margin:3px 0}
 .heat{display:grid;grid-template-columns:minmax(0,560px) minmax(220px,1fr);gap:16px;align-items:start}
 @media (max-width:900px){.heat{grid-template-columns:1fr} .viewer{grid-template-columns:1fr}}
 .heat canvas{width:100%;image-rendering:pixelated;border-radius:6px;background:var(--panel2);cursor:crosshair}
-.bars .row{display:grid;grid-template-columns:minmax(120px,240px) 1fr 70px;gap:10px;align-items:center;font-size:12.5px;padding:2px 0}
+.bars .row{display:grid;grid-template-columns:minmax(120px,240px) 1fr auto;gap:10px;align-items:center;font-size:12.5px;padding:2px 0}
 .bars .bar{height:10px;border-radius:5px;background:var(--accent);opacity:.8}
-.bars .row span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.bars .row span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);white-space:nowrap}
 @media (max-width:900px){.layout{grid-template-columns:1fr} nav.side{position:static;height:auto;display:flex;flex-wrap:wrap;gap:4px;padding:10px 16px}
   main{padding:14px 16px 60px}}
 @media print{nav.side,header.top button,.toolbar{display:none} .layout{display:block} .card{break-inside:avoid}}
@@ -192,7 +192,8 @@ let rT; addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(red
       <dt>Scanner</dt><dd>${esc(M.scanner)}</dd>
       ${Object.entries(M.skipped || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>skipped: ${esc(v)}</dd>`).join('')}
     </dl></div>
-    <div class="card"><h3>Time per step</h3><div class="bars">${t.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><div class="bar" style="width:${(100 * v / tmax).toFixed(1)}%"></div><span>${v < 90 ? fmt(v) + ' s' : (v / 60).toFixed(1) + ' min'}</span></div>`).join('')}</div></div>
+    <div class="card"><h3>Time per step</h3><div class="bars">${t.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><div class="bar" style="width:${(100 * v / tmax).toFixed(1)}%"></div><span>${v < 90 ? fmt(v) + ' s' : (v / 60).toFixed(1) + ' min'}${(M.memory || {})[k] != null ? ` · ${fmt(M.memory[k])} GB` : ''}</span></div>`).join('')}</div>
+      ${M.memory_max ? `<p class="muted" style="font-size:12px;margin:8px 0 0">Peak memory ${fmt(M.memory_max)} GB${M.system_memory ? ` of ${fmt(M.system_memory)} GB on this computer` : ''} (this program and its helper processes, sampled twice a second).</p>` : ''}</div>
   </div>
   <div class="card"><h3>How to read this report</h3><ol style="margin:0;padding-left:20px;line-height:1.7">
     <li><b>Advice for this data</b> says what this acquisition can and cannot support, and why.</li>

@@ -2,6 +2,20 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.26.0
+
+Reliability (the first milestone of the roadmap).
+
+- **Peak memory per step.** Every run records how much memory each step used, including the helper processes it starts (sampled twice a second, the same on Windows, macOS and Linux). It is in `pipeline.json` and `pipeline_progress.json`, next to each step's time in the QA report, at the end of the run's output, in the Methods text ("Processing took … minutes, with a peak memory use of … GB"), on the subject's Overview and in the Group table. Also for workflows.
+- **Numerical reference tests.** A noise-free phantom with known answers (single fibres, free water, tissue with 30 % free water, a NODDI voxel, a 90° crossing) is fitted with DTI, DKI, free-water DTI, NODDI, CSD and GQI on every push. Each model must recover the known values, and every number must match a stored reference, so an unintended change to results fails the tests on all three systems.
+- **Kurtosis FA** is now 0 where there is (almost) no kurtosis. It used to divide rounding noise by rounding noise there and could show any value between 0 and 1. Other DKI maps are unchanged.
+- **[VALIDATION.md](docs/VALIDATION.md)**: what has been checked, against what, with what result, and what has not been checked yet. It also says plainly which validation results were obtained with development scripts that are not yet in this repository.
+- **Distortion correction without a reverse scan: a second, experimental T1 route** (`dmri-sdc --t1 … --t1-method register`, `dmri-preproc --t1-sdc register`, workflow module `distortion.t1`). It registers the b0 to the subject's own T1 along the phase-encoding axis (the "fieldmap-less" idea of fMRIPrep/SDCFlows), needs no models and takes about 2 minutes. Checked on five ds001226 subjects against their real reverse scans, it is **not yet better than leaving the data uncorrected** (mean b0 match 0.867 vs 0.901; ANTs SyN with the same settings 0.906), so it is opt-in, prints a warning with these numbers, and the defaults are unchanged. On the same data dmriplat's Synb0 route failed on CON01 (synthetic b0 r 0.38 with the true undistorted b0); both are documented in the manual and VALIDATION.md.
+- **Compared with FSL eddy** on one subject (CON01, same machine): the corrected images correlate 0.967 with FSL's, the per-shell residuals are equal, and dmriplat took 9 minutes against FSL's 127 (on 2 cores). Two newer fast tools, Eddeep and nifreeze, were faster still (4 and 2.5 minutes) but agreed less with FSL (0.908, 0.896). In VALIDATION.md.
+- `dmri-models install synb0` now says `pip install "dmriplat[synb0]"` before downloading when onnx or onnxruntime is missing (it failed with a traceback after the download).
+- The manual no longer says `pytest` runs 201 tests: the public repository has the tests listed in VALIDATION.md.
+- A test compared a Windows path with forward slashes and failed on Windows; fixed (the app was not affected).
+
 ## 0.25.0
 
 - **Windows installer** (`dmriplat-<version>-Windows-setup.exe`): one file to double-click, no Python or commands needed. It brings its own private Python with every library, installs for the current user without administrator rights, downloads the atlases and the TractSeg network (Synb0 optional), and adds dmriplat to the Start menu and the desktop. Upgrading closes a running dmriplat first and waits if an analysis is running; uninstalling (Settings → Apps) keeps the workspace and models. Built and smoke-tested (silent install, app answers, uninstall) by the release workflow on every tag.

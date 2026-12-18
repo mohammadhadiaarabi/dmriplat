@@ -280,14 +280,17 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
                                                       "steps": [{"module": m.name, "params": p} for m, p in steps]}), encoding="utf-8")
     t_start = time.time()
     timings, records = {}, []
+    from ..memory import PeakMemory, system_memory_gb
+    mem = PeakMemory()
     ctx.objects["timings"] = timings
+    ctx.objects["memory"] = mem
     ctx.objects["t_start"] = t_start
 
     def progress(current=None):
         rec = {"workflow": wf.get("name"), "input": str(inputs.get("dwi")),
                "started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t_start)),
                "updated": time.strftime("%Y-%m-%d %H:%M:%S"), "running": current, "timings_s": timings,
-               "minutes_so_far": round((time.time() - t_start) / 60, 1)}
+               "peak_memory_gb": mem.peaks_gb, "minutes_so_far": round((time.time() - t_start) / 60, 1)}
         (out / "pipeline_progress.json").write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
 
     for m, params in steps:
@@ -306,7 +309,8 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
         log(f"── {m.title}")
         progress(m.name)
         before = json.loads(json.dumps(ctx.steps, default=str))
-        provided = m.run(ctx, **params) or {}
+        with mem.step(m.title):
+            provided = m.run(ctx, **params) or {}
         ctx.art.update(provided)
         timings[m.title] = round(time.time() - t, 1)
         now = json.loads(json.dumps(ctx.steps, default=str))
@@ -319,7 +323,9 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
         state_path.write_text(json.dumps({"workflow": wf.get("name"), "steps": records}, indent=1, default=str) + "\n", encoding="utf-8")
         progress(None)
     from ..accel import describe
+    mem.stop()
     summary = {"input": str(inputs.get("dwi")), "workflow": wf.get("name"), "steps": ctx.steps, "timings_s": timings,
+               "peak_memory_gb": mem.peaks_gb, "peak_memory_gb_max": mem.peak_gb, "system_memory_gb": system_memory_gb(),
                "compute_device": describe(), "total_minutes": round((time.time() - t_start) / 60, 1),
                "preprocessed": str(ctx.art.get("preprocessed", "")), "modules": [m.name for m, _ in steps]}
     if ctx.objects.get("qa_report"):

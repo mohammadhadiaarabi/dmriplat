@@ -16,4 +16,4 @@ def test_posix_paths_round_trip_and_quoting():
     assert u == "/files/Users/a%20b/data%20%231/x.nii.gz"
     import urllib.parse
     parts = [urllib.parse.unquote(x) for x in u.split("/")[2:]]
-    assert str(path_from_url(parts)) == "/Users/a b/data #1/x.nii.gz"
+    assert path_from_url(parts).as_posix() == "/Users/a b/data #1/x.nii.gz"   # str() would use backslashes on Windows

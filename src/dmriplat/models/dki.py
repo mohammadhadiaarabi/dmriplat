@@ -112,7 +112,8 @@ class KurtosisFit:
         iso = _isotropic_identity()
         num = np.sqrt(((W - mkt[:, None, None, None, None] * iso) ** 2).sum((1, 2, 3, 4)))
         den = np.sqrt((W ** 2).sum((1, 2, 3, 4)))
-        kfa = np.where(den > 0, num / np.where(den > 0, den, 1), 0)
+        # with (almost) no kurtosis the ratio is rounding noise over rounding noise: report 0
+        kfa = np.where(den > 1e-6, num / np.where(den > 1e-6, den, 1), 0)
         return {"MK": mk, "AK": np.clip(ak, lo, hi), "RK": rk, "MKT": np.clip(mkt, lo, hi), "KFA": np.clip(kfa, 0, 1)}
 
 

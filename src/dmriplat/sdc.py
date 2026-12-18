@@ -118,11 +118,19 @@ def run_sdc(main: str | Path, reverse: str | Path | None, out_dir: str | Path, *
             main_bval=None, main_bvec=None, reverse_bval=None,
             main_json=None, reverse_json=None, main_pe=None, reverse_pe=None,
             main_readout=None, reverse_readout=None, check_pe: bool = True,
-            log=print) -> SDCResult:
+            t1_method: str = "synb0", log=print) -> SDCResult:
     """Correct ``main`` using either a reverse phase-encoded scan or, if ``t1`` is given
-    instead, a synthetic undistorted b0 generated from the T1 (Synb0-DisCo)."""
+    instead, the subject's T1: ``t1_method="synb0"`` (default) synthesises an undistorted b0
+    from the T1 (Synb0-DisCo) and estimates the field from the pair; ``"register"``
+    (experimental) registers the b0 to the T1 along the phase-encoding axis."""
     if (reverse is None) == (t1 is None):
         raise ValueError("give either a reverse phase-encoded scan or a T1 (--t1), not both")
+    if t1_method not in ("register", "synb0"):
+        raise ValueError("t1_method must be 'register' or 'synb0'")
+    if t1 is not None and t1_method == "register":
+        return run_sdc_t1_register(main, t1, out_dir, main_bval=main_bval, main_bvec=main_bvec,
+                                   main_json=main_json, main_pe=main_pe, main_readout=main_readout,
+                                   log=log)
     main, out = Path(main), Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     findings: list[Finding] = []
@@ -375,6 +383,105 @@ def run_sdc(main: str | Path, reverse: str | Path | None, out_dir: str | Path, *
                       "readout_times_s": ro, "reference_gain": gain,
                       "reference_gain_method": "total-signal ratio", "jacobian_modulation": True},
                      ["topup"] + (["synb0", "synb0_2020", "mni2009c"] if synth is not None else []),
+                     {k: report[k] for k in ("agreement_before", "agreement_after",
+                                             "max_displacement_mm", "min_jacobian")})
+    for f in findings:
+        log(str(f))
+    return SDCResult(report=report, findings=findings, outputs={k: str(v) for k, v in paths.items()})
+
+
+T1_REGISTER_NOTE = (
+    "The T1-registration route (b0 registered to the T1 along the phase-encoding axis) is "
+    "experimental. On five OpenNeuro ds001226 subjects that also have a reverse phase-encoded "
+    "scan, its field correlated only 0.11-0.51 (mean 0.35) with the field from the real reverse "
+    "scan, and the corrected b0 matched the reverse-scan correction better than the uncorrected "
+    "b0 in 1 of 5 subjects (mean 0.867 vs 0.901 uncorrected). Prefer a reverse phase-encoded scan "
+    "or a field map, and inspect the corrected b0 against the T1.")
+
+
+def run_sdc_t1_register(main: str | Path, t1: str | Path, out_dir: str | Path, *, main_bval=None,
+                        main_bvec=None, main_json=None, main_pe=None, main_readout=None,
+                        log=print) -> SDCResult:
+    """Fieldmap-less correction: register the mean b0 to the subject's T1, along the
+    phase-encoding axis only (dmriplat.sdc_t1). No models to install."""
+    from .sdc_t1 import estimate_from_t1
+
+    main, out = Path(main), Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    findings: list[Finding] = []
+    img_m = load_nifti(main)
+    js = Path(main_json) if main_json else find_sidecar(img_m.path)
+    acq_m = read_acquisition(js, pe_dir=main_pe, readout_time=main_readout)
+    if acq_m.pe_axis is None:
+        raise ValueError("phase-encoding direction of the main scan is unknown; give it with "
+                         "--main-pe (e.g. j-) or provide its .json sidecar")
+    p, vs = acq_m.pe_axis, img_m.voxel_sizes
+    mb = Path(main_bval) if main_bval else main.with_name(_stem(main) + ".bval")
+    b0_m, idx_m = _b0_mean(img_m, mb)
+    data = img_m.get_data()
+    dw = np.setdiff1d(np.arange(img_m.n_volumes), idx_m)
+    dwi_mean = data[..., dw].mean(-1) if dw.size else data.mean(-1)
+    img_t = load_nifti(t1)
+    res = estimate_from_t1(b0_m, img_m.affine, dwi_mean, img_t.get_data(), img_t.affine,
+                           pe_axis=p, pe_sign=acq_m.pe_sign, readout_time=acq_m.total_readout_time,
+                           log=log)
+    est, region = res.estimate, ndimage.binary_dilation(res.mask, iterations=2)
+    cm = unwarp(b0_m, est, acq_m.pe_sign, acq_m.total_readout_time)
+    before = _agreement(b0_m, res.target, res.mask)
+    after = _agreement(cm, res.target, res.mask)
+    max_mm = float(np.percentile(np.abs(est.displacement[res.mask]), 99) * vs[p])
+    min_jac = float((1 + acq_m.pe_sign * est.displacement_dp[res.mask]).min())
+    log(f"b0 vs inverted T1: correlation {before:.4f} before, {after:.4f} after; largest "
+        f"displacement {max_mm:.1f} mm")
+    findings.append(Finding("warning", "t1_route_experimental", T1_REGISTER_NOTE))
+    if max_mm > MAX_PLAUSIBLE_DISPLACEMENT_MM:
+        findings.append(Finding("warning", "implausible_field",
+                                f"The estimated field displaces signal by up to {max_mm:.0f} mm, more than "
+                                "susceptibility normally causes; check the T1→b0 alignment and the "
+                                "phase-encoding direction in the sidecar."))
+    if after <= before:
+        findings.append(Finding("warning", "no_improvement",
+                                f"Registration to the T1 did not improve the match (correlation {before:.2f} → "
+                                f"{after:.2f}); check the T1 and the phase-encoding direction."))
+
+    log("correcting all volumes of the main series...")
+    corrected = unwarp(data, est, acq_m.pe_sign, acq_m.total_readout_time)
+    stem = _stem(main)
+    paths = {"dwi": out / f"{stem}_sdc.nii.gz", "b0_pair": out / f"{stem}_sdc_b0pair.nii.gz",
+             "t1_on_b0": out / f"{stem}_sdc_t1.nii.gz",
+             "displacement_mm": out / f"{stem}_sdc_displacement_mm.nii.gz",
+             "report": out / f"{stem}_sdc.json"}
+    save_like(corrected, img_m, paths["dwi"])
+    save_like(np.stack([cm, res.target], axis=-1), img_m, paths["b0_pair"])
+    save_like(res.t1_on_b0, img_m, paths["t1_on_b0"])
+    disp_mm = est.displacement * acq_m.pe_sign * vs[p]   # same convention as the reverse-scan route
+    save_like(disp_mm, img_m, paths["displacement_mm"])
+    if est.field_hz is not None:
+        paths["field_hz"] = out / f"{stem}_sdc_field_hz.nii.gz"
+        save_like(est.field_hz, img_m, paths["field_hz"])
+    for ext in (".bval", ".bvec"):
+        src = Path(main_bval) if (ext == ".bval" and main_bval) else (
+            Path(main_bvec) if (ext == ".bvec" and main_bvec) else main.with_name(stem + ext))
+        if src.exists():
+            dst = out / f"{stem}_sdc{ext}"
+            shutil.copyfile(src, dst)
+            paths[ext[1:]] = dst
+    reference = "subject T1 (registration along the phase-encoding axis)"
+    report = {
+        "main": str(main), "reference": reference, "method": "t1_register", "t1": str(t1), "reverse": None,
+        "pe_axis": "ijk"[p], "polarities": [acq_m.pe_sign], "readout_times_s": [acq_m.total_readout_time],
+        "b0_volumes_used": {"main": idx_m.tolist()},
+        "t1_to_b0_rigid": res.rigid,
+        "agreement_before": round(before, 4), "agreement_after": round(after, 4),
+        "agreement_measure": "correlation of the b0 with the contrast-inverted T1 inside the brain",
+        "max_displacement_mm": round(max_mm, 2), "min_jacobian": round(min_jac, 3),
+        "levels": res.history, "findings": [f.to_dict() for f in findings],
+    }
+    paths["report"].write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_provenance(paths["dwi"], "susceptibility_correction", [str(main), str(t1)],
+                     {"reference": reference, "pe_axis": "ijk"[p], "polarity": acq_m.pe_sign,
+                      "readout_time_s": acq_m.total_readout_time, "jacobian_modulation": True},
+                     ["syn", "syn_sdc"],
                      {k: report[k] for k in ("agreement_before", "agreement_after",
                                              "max_displacement_mm", "min_jacobian")})
     for f in findings:

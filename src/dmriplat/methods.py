@@ -126,7 +126,12 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
         f"Images were processed with dmriplat {__version__} ({REPO_URL}), an open-source platform in which each "
         "method below is an independent implementation written from the published descriptions; FSL, MRtrix3, "
         "DSI Studio and the original TractSeg code were not run. Each step wrote a provenance record (inputs, "
-        "parameters, software version and references) beside its output."]))
+        "parameters, software version and references) beside its output."]
+        + ([f"Processing took {_n(pj['total_minutes'], 0)} minutes"
+            + (f" on {pj['compute_device']}" if isinstance(pj.get("compute_device"), str) else "")
+            + (f", with a peak memory use of {_n(pj['peak_memory_gb_max'], 1)} GB" if pj.get("peak_memory_gb_max") else "")
+            + (f" on a computer with {_n(pj['system_memory_gb'], 1)} GB" if pj.get("peak_memory_gb_max") and pj.get("system_memory_gb") else "")
+            + "."] if pj.get("total_minutes") else [])))
 
     # --- preprocessing
     pre = []
@@ -159,6 +164,16 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
     elif sdc.get("route") == "fieldmap":
         pre.append("Susceptibility-induced off-resonance was taken from the B0 field map, converted to a voxel "
                    "displacement along the phase-encoding axis and applied during eddy-current correction.")
+    elif sdc_rep.get("method") == "t1_register":
+        pre.append("No reverse phase-encoded scan or field map was available, so susceptibility distortion was "
+                   "corrected without a field map: the T1-weighted image was rigidly aligned to the mean b = 0 "
+                   "image, its contrast was inverted to resemble a b = 0 image, and the b = 0 image was registered "
+                   "to it by maximising local cross-correlation [@syn] with deformation restricted to the "
+                   "phase-encoding axis and a smooth displacement field [@syn_sdc]; the field was applied to "
+                   "every volume with Jacobian intensity modulation. The correlation of the b = 0 image with the "
+                   f"inverted T1 was {_n(sdc_rep.get('agreement_before'), 3)} before and "
+                   f"{_n(sdc_rep.get('agreement_after'), 3)} after correction; the largest displacement was "
+                   f"{_n(sdc_rep.get('max_displacement_mm'), 1)} mm.")
     elif sdc:
         pre.append("No reverse phase-encoded scan or field map was available, so an undistorted b = 0 image was "
                    "synthesised from the T1-weighted image (Synb0-DisCo) [@synb0,synb0_2020] in MNI152 2009c space "

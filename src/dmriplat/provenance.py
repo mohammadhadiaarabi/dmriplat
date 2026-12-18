@@ -30,7 +30,14 @@ CITATIONS = {
     "synb0_2020": "Schilling KG, Blaber J, Hansen C, et al. Distortion correction of diffusion "
                   "weighted MRI without reverse phase-encoding scans or field-maps. PLoS One. "
                   "2020;15(7):e0236418. doi:10.1371/journal.pone.0236418",
-    "mni2009c": "Fonov V, Evans AC, Botteron K, Almli CR, McKinstry RC, Collins DL. Unbiased "
+    "syn": "Avants BB, Epstein CL, Grossman M, Gee JC. Symmetric diffeomorphic image registration "
+           "with cross-correlation: evaluating automated labeling of elderly and neurodegenerative "
+           "brain. Med Image Anal. 2008;12(1):26-41. doi:10.1016/j.media.2007.06.004",
+    "syn_sdc": "Wang S, Peterson DJ, Gatenby JC, Li W, Grabowski TJ, Madhyastha TM. Evaluation of "
+               "field map and nonlinear registration methods for correction of susceptibility "
+               "artifacts in diffusion MRI. Front Neuroinform. 2017;11:17. "
+               "doi:10.3389/fninf.2017.00017",
+    "mni2009c":"Fonov V, Evans AC, Botteron K, Almli CR, McKinstry RC, Collins DL. Unbiased "
                 "average age-appropriate atlases for pediatric studies. NeuroImage. "
                 "2011;54(1):313-327. doi:10.1016/j.neuroimage.2010.07.033",
     "eddy": "Andersson JLR, Sotiropoulos SN. An integrated approach to correction for "

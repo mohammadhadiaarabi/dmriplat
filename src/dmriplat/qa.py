@@ -259,12 +259,15 @@ def build_report(out_dir, summary: dict, imported, fit, formats=("html",)) -> Pa
                  f"{acq.get('metadata', {}).get('ManufacturersModelName', '')} "
                  f"{acq.get('metadata', {}).get('MagneticFieldStrength', '?')} T",
                  "", "Steps (seconds):"]
+        mem = summary.get("peak_memory_gb") or {}
         for k, v in summary["timings_s"].items():
-            lines.append(f"   {k:48s} {v:8.1f}")
+            lines.append(f"   {k:48s} {v:8.1f}" + (f"   {mem[k]:5.2f} GB" if k in mem else ""))
         for k in ("degibbs", "sdc"):
             if "skipped" in steps.get(k, {}):
                 lines.append(f"   {k}: skipped ({steps[k]['skipped']})")
-        lines += [f"   total {summary['total_minutes']} min", "", "Checks:"]
+        lines += [f"   total {summary['total_minutes']} min"
+                  + (f", peak memory {summary['peak_memory_gb_max']} GB" if summary.get("peak_memory_gb_max") else ""),
+                  "", "Checks:"]
         for status, label, value in checks:
             lines.append(f"{status:5s} {label:42s} {value}")
         if findings:

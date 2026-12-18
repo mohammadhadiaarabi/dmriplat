@@ -109,13 +109,18 @@ def sdc_main(argv=None) -> int:
                     "(the model of FSL topup; Andersson et al. 2003). Estimates the field from the "
                     "main series' b0 volumes and a reverse phase-encoded b0, checks the "
                     "phase-encoding axis against the images, and corrects every volume of the "
-                    "main series. Run after denoising and Gibbs removal.")
+                    "main series. Without a reverse scan, --t1 uses the subject's T1 instead "
+                    "(experimental). Run after denoising and Gibbs removal.")
     p.add_argument("main", help="main diffusion series (.nii/.nii.gz)")
     p.add_argument("reverse", nargs="?", help="reverse phase-encoded scan (b0 volume(s), or a full "
                                               "series); omit when using --t1")
-    p.add_argument("--t1", help="no reverse scan: synthesise an undistorted b0 from this T1 "
-                                "(Synb0-DisCo; install the networks first with "
-                                "'dmri-models install synb0')")
+    p.add_argument("--t1", help="no reverse scan: correct using the subject's T1 instead "
+                                "(see --t1-method)")
+    p.add_argument("--t1-method", choices=("synb0", "register"), default="synb0",
+                   help="with --t1: 'synb0' (default) synthesises an undistorted b0 with Synb0-DisCo "
+                        "(needs pip install \"dmriplat[synb0]\" and 'dmri-models install synb0'); "
+                        "'register' registers the b0 to the T1 along the phase-encoding axis, no models "
+                        "needed. Both are experimental (see the manual's validation).")
     p.add_argument("--models-dir", help="folder holding the Synb0 models (default "
                                         "~/.dmriplat/models/synb0 or $DMRIPLAT_MODELS/synb0)")
     p.add_argument("-o", "--out", required=True, help="output folder")
@@ -140,7 +145,8 @@ def sdc_main(argv=None) -> int:
                       reverse_bval=a.reverse_bval, main_json=a.main_json,
                       reverse_json=a.reverse_json, main_pe=a.main_pe, reverse_pe=a.reverse_pe,
                       main_readout=a.main_readout, reverse_readout=a.reverse_readout,
-                      check_pe=not a.no_pe_check, log=lambda m: print(m, file=sys.stderr))
+                      check_pe=not a.no_pe_check, t1_method=a.t1_method,
+                      log=lambda m: print(m, file=sys.stderr))
     except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

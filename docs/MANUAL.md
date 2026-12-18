@@ -9,8 +9,9 @@ far:
 3. **Gibbs ringing removal** (`dmri-degibbs`): local subvoxel shifts (Kellner 2016).
 4. **Susceptibility distortion correction** (`dmri-sdc`): reversed phase-encoding field
    estimation, the model of FSL topup (Andersson 2003), with an image-based check of the
-   phase-encoding metadata. Without a reverse scan, an **experimental** T1-based route
-   (`--t1`) uses a synthetic undistorted b0 from the Synb0-DisCo network, as PreQual does.
+   phase-encoding metadata. Without a reverse scan, two **experimental** T1-based routes:
+   `--t1` uses a synthetic undistorted b0 from the Synb0-DisCo network, as PreQual does;
+   `--t1 --t1-method register` registers the b0 to the T1 along the phase-encoding axis.
 5. **Eddy-current and motion correction** (`dmri-eddy`): the model of FSL eddy
    (Andersson & Sotiropoulos 2016) with outlier-slice replacement and b-vector rotation;
    applies the `dmri-sdc` field in the same single resampling.
@@ -212,7 +213,8 @@ records the offsets per shell and by thirds of the head. On PIOP2 sub-0001:
 ## Susceptibility distortion correction (`dmri-sdc`)
 
 Three routes, in this order of preference: a **reverse phase-encoded scan** (below), a **B0
-field map** (`dmri-preproc --fieldmap`), or the experimental **T1/Synb0** route.
+field map** (`dmri-preproc --fieldmap`), or one of the experimental **T1** routes (Synb0, or
+registration to the T1; see their validation below before relying on either).
 
 **B0 field maps** (`dmriplat.fieldmap`; BIDS `*_phasediff` + `magnitude1`, `*_phase1/2`, or
 `*_fieldmap` with Units Hz / rad/s / T). Units are read from the values: radians, Philips maps
@@ -321,6 +323,43 @@ the images' centres of mass instead of their (same-session) header coordinates a
 scored by mutual information, which hardly changes for b0 vs T1 (1.003–1.016 over ±6 mm),
 drifted up to 20 mm; the correlation ratio varies eightfold over the same range. And
 an "oracle" experiment built on that broken alignment was briefly misleading.
+
+### Without a reverse scan: T1 registration route (experimental)
+
+```bash
+dmri-sdc dwi_dg.nii.gz --t1 T1w.nii.gz --t1-method register -o sdc/
+dmri-preproc dwi.nii.gz --t1 T1w.nii.gz --t1-sdc register -o out/     # in the pipeline
+```
+
+No models to install. The T1 is aligned rigidly to the mean b0 (mutual information), its
+contrast is inverted inside the brain so that it resembles a b0, and the b0 is registered to
+it by maximising local cross-correlation (Avants et al. 2008), deforming only along the
+phase-encoding axis, with Gaussian smoothing of every update (σ 3 voxels) and of the field
+(σ 2 voxels): the "fieldmap-less" idea of fMRIPrep/SDCFlows (evaluated for diffusion MRI by
+Wang et al. 2017), written for dmriplat (`dmriplat.sdc_t1`). About 2 minutes and 0.7 GB for
+a 96 × 96 × 60 × 102 series on 2 cores. Outputs add `_sdc_t1.nii.gz` (the T1 on the b0 grid);
+`_sdc_b0pair.nii.gz` holds the corrected b0 and the inverted T1.
+
+**Validation, and why it is experimental.** Five ds001226 subjects have a T1 and a real
+reverse scan, so the T1 route was run on the AP scan alone and compared with the reverse-scan
+correction of the same scan (settings fixed beforehand from CON01, unchanged for the other four):
+
+| | CON01 | CON02 | CON03 | PAT01 | PAT02 | mean |
+|---|---|---|---|---|---|---|
+| real distortion, RMS in the brain (mm) | 1.8 | 3.2 | 2.0 | 2.1 | 2.1 | 2.2 |
+| field correlation with the reverse-scan field | 0.44 | 0.11 | 0.36 | 0.51 | 0.31 | 0.35 |
+| field error, RMS (mm) | 2.6 | 3.5 | 2.7 | 2.2 | 2.7 | 2.7 |
+| b0 match to the reverse-scan correction, uncorrected | 0.889 | 0.943 | 0.898 | 0.904 | 0.871 | 0.901 |
+| b0 match, T1 registration route | 0.914 | 0.868 | 0.850 | 0.885 | 0.820 | 0.867 |
+| b0 match, ANTs SyN with the same settings | 0.941 | 0.902 | 0.895 | 0.913 | 0.876 | 0.906 |
+
+The route finds the right pattern only weakly, and on four of five subjects the corrected b0
+is further from the reverse-scan correction than the uncorrected one. ANTs' symmetric SyN with
+the same settings finds the same pattern (field correlation 0.35 on average) with less noise,
+but helps only marginally either (0.906 vs 0.901). On these scans (3T, 2.5 mm, distortion
+mostly below 8 mm) registration to the T1 is not a substitute for a reverse scan. On the same
+data the Synb0 route's synthetic b0 failed on CON01 (it matched the true undistorted b0 with
+correlation 0.38). `dmri-sdc` prints a warning with these numbers whenever this route runs.
 
 ## Eddy-current and motion correction (`dmri-eddy`)
 
@@ -1197,7 +1236,7 @@ name = "my-study"
 module = "denoise.mppca"
 
 [[step]]
-module = "distortion.fieldmap"      # or distortion.reverse, distortion.synb0, distortion.auto
+module = "distortion.fieldmap"      # or distortion.reverse, distortion.synb0, distortion.t1, distortion.auto
 
 [[step]]
 module = "eddy"
@@ -1330,6 +1369,13 @@ each.
   [14:02:31]`), and `pipeline_progress.json` is rewritten after each stage, so a stopped run
   keeps its timings. `pipeline.json` is still written only at the end (dmri-batch takes it as
   "finished").
+* **Peak memory per step** (0.26): a background thread samples the resident memory of the run and
+  all its helper processes twice a second (`dmriplat.memory`, psutil, the same on every system) and
+  keeps each step's maximum. It is written to `pipeline_progress.json` while the run goes,
+  to `pipeline.json` (`peak_memory_gb` per step, `peak_memory_gb_max`, `system_memory_gb`), shown
+  next to each step's time in the QA report, printed at the end of the run and stated in the
+  Methods text. A spike shorter than half a second can be missed, so the values are a close lower
+  bound. Reference values are in [VALIDATION.md](VALIDATION.md#4-memory-and-time).
 
 ## Signal drift
 
@@ -1349,8 +1395,12 @@ barely affected. Re-run eddy on data processed with 0.12.3 or earlier if the new
 
 ## Verification
 
-Run `pytest` (about 11 minutes on two cores). 201 tests (the PyTorch and GPU-path comparisons are skipped when
-PyTorch is not installed).
+A summary of what has been validated, against what, and what has not, is in
+[VALIDATION.md](VALIDATION.md). `pytest` runs the tests in this repository (under a minute),
+including a numerical reference phantom that fails on any change to the model results. Many of
+the results below were obtained with development scripts that are **not yet in this repository**
+(`tests/distort.py`, `tests/acquire.py`, `tests/phantom.py` and the synthetic-brain phantoms are
+named where they were used); publishing them as tests is planned.
 
 **Full pipeline on seven subjects from three OpenNeuro datasets**, all run through the GUI's job
 queue with every stage on (preprocessing with bias correction, CSD + GQI, 50 k streamlines,

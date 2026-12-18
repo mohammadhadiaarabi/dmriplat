@@ -80,6 +80,11 @@ def _fetch(rel: str, source: Path | None, dest: Path, log) -> Path:
 
 
 def install(source: Path | None = None, directory: Path | None = None, log=print) -> Path:
+    import importlib.util
+    missing = [m for m in ("onnx", "onnxruntime") if importlib.util.find_spec(m) is None]
+    if missing:  # checked before the ~400 MB download, not after it
+        raise RuntimeError(f"the Synb0 networks need {' and '.join(missing)}: "
+                           'pip install "dmriplat[synb0]"')
     d = directory or models_dir()
     d.mkdir(parents=True, exist_ok=True)
     tmp = d / "_download"

@@ -114,13 +114,13 @@ def m_slices(ctx, mode):
     return {"dwi": str(target)} if rep["applied"] else {}
 
 
-def _sdc_reverse_or_synb0(ctx, reverse, t1):
+def _sdc_reverse_or_synb0(ctx, reverse, t1, t1_method="synb0"):
     from ..sdc import run_sdc
     s = ctx.settings
     res = run_sdc(ctx.art["dwi"], reverse, ctx.work / "sdc", t1=t1, models_directory=s.get("models_directory"),
                   main_bval=ctx.art.get("bval"), main_bvec=ctx.art.get("bvec"), main_json=ctx.art.get("sidecar"),
                   main_pe=s.get("pe_dir"), main_readout=s.get("readout_time"), reverse_pe=s.get("reverse_pe"),
-                  reverse_readout=s.get("reverse_readout_time"), log=ctx.log)
+                  reverse_readout=s.get("reverse_readout_time"), t1_method=t1_method, log=ctx.log)
     ctx.steps["sdc"] = {"report": res.outputs["report"], **{k: str(v) for k, v in res.outputs.items()}}
     f = res.outputs.get("field_hz")
     if f is None:
@@ -165,6 +165,13 @@ def m_sdc_fieldmap(ctx):
     return {"field_hz": r["field_hz"]}
 
 
+@module("distortion.t1", "preprocessing", "distortion correction (T1 registration; experimental)",
+        requires=("dwi", "t1"), provides=("field_hz",), stage="pre")
+def m_sdc_t1(ctx):
+    """The b0 registered to the subject's T1 along the phase-encoding axis (fieldmap-less; no models)."""
+    return _sdc_reverse_or_synb0(ctx, None, ctx.art["t1"], "register")
+
+
 @module("distortion.synb0", "preprocessing", "distortion correction (T1, Synb0-DisCo; experimental)",
         requires=("dwi", "t1"), provides=("field_hz",), stage="pre")
 def m_sdc_synb0(ctx):
@@ -172,7 +179,7 @@ def m_sdc_synb0(ctx):
     from ..synb0.models import installed
     if not installed(Path(ctx.settings["models_directory"]) if ctx.settings.get("models_directory") else None):
         raise ValueError("distortion.synb0 needs the Synb0 models: dmri-models install synb0")
-    return _sdc_reverse_or_synb0(ctx, None, ctx.art["t1"])
+    return _sdc_reverse_or_synb0(ctx, None, ctx.art["t1"], "synb0")
 
 
 @module("distortion.auto", "preprocessing", "distortion correction (best available)", requires=("dwi",),
@@ -544,6 +551,8 @@ def m_qa(ctx, pdf=False):
     from ..accel import describe
     summary = {"input": str(ctx.art.get("source_dwi")), "steps": ctx.steps, "preprocessed": ctx.art["preprocessed"],
                "timings_s": dict(ctx.objects.get("timings", {})), "compute_device": describe(),
+               **({"peak_memory_gb": dict(ctx.objects["memory"].peaks_gb), "peak_memory_gb_max": ctx.objects["memory"].peak_gb}
+                  if ctx.objects.get("memory") else {}),
                "total_minutes": round((time.time() - ctx.objects.get("t_start", time.time())) / 60, 1)}
     if "advice" not in ctx.steps:
         try:

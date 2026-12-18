@@ -139,6 +139,7 @@ For teaching and for papers, the report also has:
 ## Documentation
 
 * [Tutorial](docs/TUTORIAL.md): step by step for beginners, with screenshots and exercises.
+* [Validation](docs/VALIDATION.md): what has been checked, against what, with what result, and what not yet.
 * [Manual](docs/MANUAL.md): every step, its options, how each method was validated, and known limits.
 * [Changelog](CHANGELOG.md)
 * `<command> -h` for any `dmri-*` command.

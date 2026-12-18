@@ -275,7 +275,7 @@ function renderOverview() {
       <button class="b" onclick="editSubject()">Edit…</button>
       <button class="b" onclick="delSubject()">Remove from workspace</button></div></div>
     <div class="card"><h3>Outputs</h3>${r.exists ? `<p class="muted">${esc(r.out)}</p><table>${have.map(([k, n]) => `<tr><td>${k}</td><td class="${n ? 'ok' : 'muted'}">${n ? '✓ ' + n : '—'}</td></tr>`).join('')}</table>
-      ${r.total_minutes ? `<p class="muted">Total ${r.total_minutes} min</p>` : ''}` : '<p class="muted">Not processed yet.</p>'}</div>
+      ${r.total_minutes ? `<p class="muted">Total ${r.total_minutes} min${r.peak_memory_gb ? ` · peak memory ${r.peak_memory_gb} GB` : ''}</p>` : ''}` : '<p class="muted">Not processed yet.</p>'}</div>
     ${tim ? `<div class="card"><h3>Timings</h3><table>${tim}</table></div>` : ''}
     ${find ? `<div class="card"><h3>Import findings</h3><ul>${find}</ul></div>` : ''}
     ${r.micro ? microCard(r.micro) : ''}

@@ -344,6 +344,8 @@ def _meta(ctx):
             "version": __version__, "created": time.strftime("%Y-%m-%d %H:%M"),
             "total_minutes": s.get("total_minutes"), "device": s.get("compute_device"),
             "timings": [[k, round(float(v), 1)] for k, v in (s.get("timings_s") or {}).items()],
+            "memory": s.get("peak_memory_gb") or {}, "memory_max": s.get("peak_memory_gb_max"),
+            "system_memory": s.get("system_memory_gb"),
             "skipped": {k: s["steps"][k]["skipped"] for k in ("degibbs", "sdc") if "skipped" in s["steps"].get(k, {})}}
 
 

@@ -29,7 +29,7 @@ def _stem(path: Path) -> str:
 def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap_magnitude=None,
                  bval=None, bvec=None, sidecar=None,
                  pe_dir=None, readout_time=None, reverse_pe=None, reverse_readout_time=None, denoise=True, degibbs="auto", slice_intensity="auto", bias=False,
-                 ec_model="linear", eddy_iterations=5, models_directory=None, fix_gradients=False,
+                 ec_model="linear", eddy_iterations=5, models_directory=None, t1_sdc="synb0", fix_gradients=False,
                  recon=(), track=0, tractseg=False, tractseg_models=None, autotrack=False,
                  autotrack_tracts=None, autotrack_models=None, autotrack_workers=None, connectome=False,
                  connectome_atlases=("schaefer-100-7", "schaefer-400-7"), connectome_streamlines=100000,
@@ -48,6 +48,8 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
     stem0 = dwi.with_name(_stem(dwi))
     steps, timings = {}, {}
     from .logutil import stamped
+    from .memory import PeakMemory, system_memory_gb
+    mem = PeakMemory()
     log = stamped(log)
     progress_path = out / "pipeline_progress.json"
 
@@ -56,6 +58,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
         dmri-batch takes as "finished", is only written at the end)."""
         rec = {"input": str(dwi), "started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t_start)),
                "updated": time.strftime("%Y-%m-%d %H:%M:%S"), "running": current, "timings_s": timings,
+               "peak_memory_gb": mem.peaks_gb,
                "minutes_so_far": round((time.time() - t_start) / 60, 1)}
         tmp = progress_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
@@ -65,7 +68,8 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
         t = time.time()
         log(f"── {name}")
         save_progress(name)
-        r = fn()
+        with mem.step(name):
+            r = fn()
         timings[name] = round(time.time() - t, 1)
         save_progress(None)
         return r
@@ -172,7 +176,9 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
             log(f"[WARNING] {rep['warning']}")
         field = r["field_hz"]
     use_synb0 = reverse is None and fieldmap is None and t1 is not None
-    if use_synb0:
+    if use_synb0 and t1_sdc == "register":
+        pass  # experimental T1-registration route: needs no models
+    elif use_synb0:
         from .synb0.models import installed as synb0_installed
         if not synb0_installed(Path(models_directory) if models_directory else None):
             use_synb0 = False
@@ -185,7 +191,8 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
         res = timed("susceptibility distortion (field estimation)", lambda: run_sdc(
             current, reverse, work / "sdc", t1=t1 if reverse is None else None, models_directory=models_directory,
             main_bval=cur_bval, main_bvec=cur_bvec, main_json=side, main_pe=pe_dir,
-            main_readout=readout_time, reverse_pe=reverse_pe, reverse_readout=reverse_readout_time, log=log))
+            main_readout=readout_time, reverse_pe=reverse_pe, reverse_readout=reverse_readout_time,
+            t1_method=t1_sdc, log=log))
         steps["sdc"] = {"report": res.outputs["report"], **res.outputs}
         field = res.outputs.get("field_hz")
         if field is None:
@@ -366,7 +373,10 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
         steps["cerebellum"] = {"dir": str(out / "CEREBELLUM"), "summary": str(out / "CEREBELLUM" / "cerebellum.json"),
                                "atlases": list(r.get("atlases", {})), "bundles": len(r.get("bundles", {}))}
     from .accel import describe
-    summary = {"input": str(dwi), "steps": steps, "timings_s": timings, "compute_device": describe(),
+    mem.stop()
+    summary = {"input": str(dwi), "steps": steps, "timings_s": timings,
+               "peak_memory_gb": mem.peaks_gb, "peak_memory_gb_max": mem.peak_gb,
+               "system_memory_gb": system_memory_gb(), "compute_device": describe(),
                "total_minutes": round((time.time() - t_start) / 60, 1),
                "preprocessed": str(final / f"{stem}_preproc.nii.gz")}
     (out / "pipeline.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
@@ -399,6 +409,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fieldmap-magnitude", help="its magnitude image (default: *_magnitude1 / *_magnitude beside it)")
     p.add_argument("--t1", help="T1-weighted image: used for the connectome (5TT + parcellation, recommended) and, "
                                 "only when no --reverse scan is given, for the experimental Synb0-DisCo distortion route")
+    p.add_argument("--t1-sdc", choices=("synb0", "register"), default="synb0",
+                   help="distortion correction from the T1 when there is no reverse scan or field map: "
+                        "'synb0' (default; Synb0-DisCo, needs its models) or 'register' (experimental: b0 "
+                        "registered to the T1 along the phase-encoding axis; see the manual's validation "
+                        "before relying on it)")
     p.add_argument("--models-dir", help="Synb0 models folder (for --t1)")
     p.add_argument("--bval")
     p.add_argument("--bvec")
@@ -484,7 +499,7 @@ def main(argv=None) -> int:
                          denoise=not a.no_denoise,
                          degibbs={"auto": "auto", "on": True, "off": False}[a.degibbs],
                          bias=a.bias, ec_model=a.ec_model, eddy_iterations=a.eddy_iterations,
-                         models_directory=Path(a.models_dir) if a.models_dir else None,
+                         models_directory=Path(a.models_dir) if a.models_dir else None, t1_sdc=a.t1_sdc,
                          fix_gradients=a.fix_gradients,
                          micro=(("dti", "dki", "fwdti", "noddi") if a.micro.strip() == "all"
                                 else tuple(x.strip() for x in a.micro.split(",") if x.strip())),
@@ -499,7 +514,8 @@ def main(argv=None) -> int:
     except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    print(f"Done in {s['total_minutes']} min. Preprocessed: {s['preprocessed']}\nQA report: {s['qa_report']}")
+    print(f"Done in {s['total_minutes']} min (peak memory {s.get('peak_memory_gb_max', '?')} GB). "
+          f"Preprocessed: {s['preprocessed']}\nQA report: {s['qa_report']}")
     return 0
 
 
