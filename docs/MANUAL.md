@@ -697,30 +697,33 @@ dmri-tractometry cohort ~/dmriplat_workspace --bundle CST_left --metric MD --vie
 
 ## The assistant (Ask button)
 
-A chat panel, on every tab, that answers questions about the study in plain English and uses dmriplat's own functions: list scans by status, read a scan's quality
-summary, look up a measure (with the study's mean and SD for comparison), explain a term from
-dmriplat's glossary, open a map in the viewer, plot a tract profile across the study, and propose
-processing or an export.
+A chat panel, on every tab, that answers questions about the study in plain English and uses
+dmriplat's own functions: list scans by status, read a scan's quality summary, look up a measure
+(with the study's mean and SD for comparison), explain a term from dmriplat's glossary, open a
+map in the viewer, plot a tract profile across the study, and propose processing or an export.
 
-* **Runs on the user's computer.** dmriplat ships no model; it talks to a local model server:
-  [Ollama](https://ollama.com) (default, `http://127.0.0.1:11434`) or any OpenAI-compatible
-  server (LM Studio, llama.cpp, vLLM), on the same computer or a lab server (⚙ settings).
-  Recommended: **Gemma 4 E2B** (`ollama pull gemma4:e2b`, Apache 2.0, 4.6 GB; about 5.4 GB of
-  memory while answering) on 8–16 GB computers; `gemma4:e4b` with 16 GB or more.
-* **Grounded.** The model is told the study (scan names, participant columns, bundles, maps) and
-  sees only tool results: numbers come from the data, explanations from the glossary. Each tool
-  it used is shown under the answer ("looked up FA of sub-003 in AF_left").
+* **Its own model, on the user's computer.** IBM Granite 4 350M (Apache 2.0) fine-tuned only on
+  dmriplat's tools, run with ONNX Runtime inside dmriplat: `dmri-models install assistant`
+  (about 0.46 GB; ~1 GB of memory, 1–3 s per answer on a laptop CPU). No model server, no
+  internet.
+* **The model chooses, dmriplat answers.** The model is told the study (scan names, participant
+  columns, bundles, maps) and decides which function to use with which arguments; the answer is
+  then written by dmriplat from the result — numbers copied from the data, explanations copied
+  from the glossary — so the model cannot misquote a value or paraphrase a definition wrongly.
+  The model writes its own text only to ask what is meant or to say what it cannot do. Each step
+  is shown under the answer ("looked up FA of sub-003 in AF_left"). Each question is handled on
+  its own (an answer to the assistant's own question, such as "which scan?", completes it).
 * **Nothing runs without approval.** Reading and explaining happen at once; processing and
   exporting appear as a card with the exact request, and run only after **Approve**. The model
   has no access to files, a shell or the network.
-* Answers can be wrong (small models make mistakes); check important numbers in the tables.
+* The model can misunderstand a request (the step shown under the answer tells what it did); rephrase, or use the tabs directly.
 
-Model choice was tested on 16 typical requests, on an 8 GB computer without a GPU (correct tool
-and arguments, use of tool results, refusing what no tool can do): Gemma 4 E2B 15.5/16 (3.6 s per
-answer), Qwen3.5 4B 15 (25 s), Qwen3.5 2B 13.5, Granite 4.2 3B 8, models of 0.3–0.8 B 3–9.
-A 350 M model fine-tuned only on dmriplat's tools reached 16/16 and 94 % on 293 held-out requests
-(Gemma 4 E2B: 69 %); the scripts to generate the training data, fine-tune and test are in
-`tools/assistant_finetune/` (retrain whenever the tools change).
+The model was fine-tuned on generated English requests (refusals, clarifying questions and
+answers that must repeat tool results included) and tested on requests worded differently from
+training and on 16 typical requests; general models of 2–4 B parameters without fine-tuning,
+also tested, did worse on dmriplat's requests while being ten times larger. The scripts to
+generate the data, fine-tune, package and test are in `tools/assistant_finetune/` (retrain
+whenever the tools change).
 
 ## Markov tractography (`dmri-markov`, `--markov`, workflow module `markov`)
 

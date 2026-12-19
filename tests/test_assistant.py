@@ -57,7 +57,7 @@ def test_actions_need_approval(ws):
 def _script(monkeypatch, replies):
     seen = []
 
-    def fake(s, messages, with_tools=True):
+    def fake(messages):
         seen.append(messages)
         return replies.pop(0)
     monkeypatch.setattr(A, "_call_model", fake)
@@ -66,13 +66,20 @@ def _script(monkeypatch, replies):
 
 def test_chat_runs_a_tool_then_answers(ws, monkeypatch):
     seen = _script(monkeypatch, [
-        {"content": "", "tool_calls": [{"name": "get_measure", "arguments": {"scan": "sub-003", "measure": "FA"}}]},
-        {"content": "sub-003's FA is 0.47.", "tool_calls": []}])
+        {"content": "", "tool_calls": [{"name": "get_measure", "arguments": {"scan": "sub-003", "measure": "FA"}}]}])
     r = A.chat(ws, [{"role": "user", "content": "FA of sub-003?"}])
-    assert r["proposal"] is None and r["messages"][-1]["content"] == "sub-003's FA is 0.47."
-    tool_msg = [m for m in seen[1] if m["role"] == "tool"][0]
-    assert json.loads(tool_msg["content"])["value"] == pytest.approx(0.47)     # the model got the real value
+    assert r["proposal"] is None and len(seen) == 1                # one model call: dmriplat writes the answer
+    assert r["messages"][-1]["content"].startswith("FA of sub-003 in the whole brain: 0.47.")
+    assert "mean 0.4633" in r["messages"][-1]["content"]
     assert seen[0][0]["role"] == "system" and "Study context" in seen[0][0]["content"]
+
+
+def test_answers_copy_the_results():
+    assert A.answer("list_scans", {}, {"status": "failed", "count": 0, "scans": []}) == "No scan failed."
+    a = A.answer("explain_term", {}, A._explain("FA"))
+    assert "Fractional anisotropy" in a and "crossing fibres" in a      # the glossary's own words
+    s = A.answer("get_scan_summary", {}, {"scan": "sub-7", "state": "processed", "qa_flags": ["Head motion: max 3.87 mm"]})
+    assert "Head motion: max 3.87 mm" in s and "blur" in s
 
 
 def test_chat_stops_at_a_proposal(ws, monkeypatch):
@@ -84,16 +91,84 @@ def test_chat_stops_at_a_proposal(ws, monkeypatch):
 
 def test_chat_gui_actions(ws, monkeypatch):
     _script(monkeypatch, [
-        {"content": "", "tool_calls": [{"name": "plot_tract_profile", "arguments": {"bundle": "AF_left", "metric": "FA", "group_by": "group"}}]},
-        {"content": "Here is the plot.", "tool_calls": []}])
+        {"content": "", "tool_calls": [{"name": "plot_tract_profile", "arguments": {"bundle": "AF_left", "metric": "FA", "group_by": "group"}}]}])
     r = A.chat(ws, [{"role": "user", "content": "plot"}])
     assert r["actions"][0]["action"] == "plot_tract_profile" and r["actions"][0]["group_by"] == "group"
+    assert r["messages"][-1]["content"] == "Showing FA along AF_left, grouped by group in the Tracts tab."   # no model text after a GUI action
 
 
-def test_settings_and_status_without_server(ws):
-    s = A.save_settings(ws, {"model": "gemma4:e4b", "url": "http://127.0.0.1:9", "bogus": 1})
-    assert s["model"] == "gemma4:e4b" and "bogus" not in s
+def test_model_sees_only_the_current_question():
+    h = [{"role": "user", "content": "Which scans failed?"},
+         {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "list_scans", "arguments": {}}}]},
+         {"role": "tool", "content": "{}"}, {"role": "assistant", "content": "None failed."},
+         {"role": "user", "content": "Why does sub-007 need review?"}]
+    assert A.current_exchange(h) == [h[-1]]
+    h2 = [{"role": "user", "content": "Show me the map."}, {"role": "assistant", "content": "Which scan, and which map?"},
+          {"role": "user", "content": "sub-003, FA"}]
+    assert A.current_exchange(h2) == [{"role": "user", "content": "Show me the map. sub-003, FA"}]
+
+
+def test_status_without_model(ws, tmp_path, monkeypatch):
+    monkeypatch.setenv("DMRIPLAT_MODELS", str(tmp_path / "none"))
     st = A.status(ws)
-    assert st["reachable"] is False and st["recommended"]["model"].startswith("gemma4")
-    with pytest.raises(ValueError):
-        A.save_settings(ws, {"api": "carrier-pigeon"})
+    assert st["installed"] is False and st["install"] == "dmri-models install assistant"
+    with pytest.raises(RuntimeError):
+        A._call_model([{"role": "user", "content": "hi"}])
+
+
+# ----------------------------------------------------------------------------- built-in model (no model needed)
+def test_local_render_and_parse():
+    from dmriplat.assistant_local import parse, render
+    msgs = [{"role": "system", "content": "SYS"}, {"role": "user", "content": "FA of sub-1?"},
+            {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {"name": "get_measure", "arguments": {"scan": "sub-1", "measure": "FA"}}}]},
+            {"role": "tool", "content": '{"value": 0.5}'}]
+    assert render(msgs) == ('<|start_of_role|>system<|end_of_role|>SYS<|end_of_text|>\n'
+                            '<|start_of_role|>user<|end_of_role|>FA of sub-1?<|end_of_text|>\n'
+                            '<|start_of_role|>assistant<|end_of_role|><tool_call>\n{"name": "get_measure", "arguments": {"scan": "sub-1", "measure": "FA"}}\n</tool_call><|end_of_text|>\n'
+                            '<|start_of_role|>user<|end_of_role|>\n<tool_response>\n{"value": 0.5}\n</tool_response><|end_of_text|>\n'
+                            '<|start_of_role|>assistant<|end_of_role|>')
+    p = parse('<tool_call>\n{"name": "list_scans", "arguments": {"status": "failed"}}\n</tool_call>')
+    assert p["tool_calls"] == [{"name": "list_scans", "arguments": {"status": "failed"}}] and p["content"] == ""
+    assert parse("Which scan do you mean?") == {"content": "Which scan do you mean?", "tool_calls": []}
+
+
+def test_local_install_and_backend(ws, tmp_path, monkeypatch):
+    import dmriplat.assistant_local as L
+    monkeypatch.setenv("DMRIPLAT_MODELS", str(tmp_path / "models"))
+    monkeypatch.setattr(L, "ensure_runtime", lambda: None)
+    src = tmp_path / "pkg"
+    src.mkdir()
+    for f in ("model.onnx", "tokenizer.json", "config.json"):
+        (src / f).write_text("{}")
+    assert not L.available() and not A.status(ws)["installed"]
+    with pytest.raises(RuntimeError):
+        L.install(None)                                     # not published yet: needs --from
+    L.install(src)
+    assert L.available() and A.status(ws)["installed"]
+    seen = []
+
+    def turn(m, path=None):
+        seen.append(m)
+        return {"content": "", "tool_calls": [{"name": "list_scans", "arguments": {"status": "failed"}}]}
+    monkeypatch.setattr(L, "chat_turn", turn)
+    r = A.chat(ws, [{"role": "user", "content": "failed?"}])
+    assert r["messages"][-1]["content"] == "No scan failed." and "Study context" in seen[0][0]["content"]
+
+
+def test_made_up_tool_is_refused(ws, monkeypatch):
+    _script(monkeypatch, [{"content": "", "tool_calls": [{"name": "remove_scan", "arguments": {"scan": "sub-001"}}]}])
+    r = A.chat(ws, [{"role": "user", "content": "Remove sub-001 from the disk."}])
+    assert "can't" in r["messages"][-1]["content"] and r["proposal"] is None and len(ws.get()["subjects"]) == 5
+
+
+def test_install_joins_parts(tmp_path, monkeypatch):
+    import dmriplat.assistant_local as L
+    monkeypatch.setattr(L, "ensure_runtime", lambda: None)
+    src = tmp_path / "pieces"
+    src.mkdir()
+    (src / "model.onnx.part1").write_bytes(b"abc")
+    (src / "model.onnx.part2").write_bytes(b"def")
+    for f in ("tokenizer.json", "config.json"):
+        (src / f).write_text("{}")
+    d = L.install(src, tmp_path / "out")
+    assert (d / "model.onnx").read_bytes() == b"abcdef"

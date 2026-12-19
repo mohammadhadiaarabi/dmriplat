@@ -480,24 +480,20 @@ async function saveTractFig(kind) {
 let AS = {hist: [], view: [], st: null, busy: false};
 const AS_EX = ['Which scans need review?', 'What does FA mean?', 'Plot FA along the left arcuate by group', 'Why does the first scan need review?'];
 async function asStatus() {
-  try { AS.st = await api('/api/assistant/status'); } catch (e) { AS.st = {reachable: false, error: e.message, settings: {}}; }
-  const s = AS.st, ok = s.reachable && s.model_installed;
-  $('#asDot').style.background = ok ? 'var(--ok)' : s.reachable ? 'var(--warn)' : 'var(--bad)';
-  $('#asDot').title = ok ? 'model ready' : s.reachable ? 'model not installed' : 'model server not running';
-  $('#asModel').textContent = s.settings?.model || '';
+  try { AS.st = await api('/api/assistant/status'); } catch (e) { AS.st = {installed: false, error: e.message}; }
+  const ok = !!AS.st.installed;
+  $('#asDot').style.background = ok ? 'var(--ok)' : 'var(--bad)';
+  $('#asDot').title = ok ? 'model ready' : 'model not installed';
+  $('#asModel').textContent = ok ? 'built-in model' : '';
   return ok;
 }
 function asSetup() {
-  const s = AS.st || {}, r = s.recommended || {model: 'gemma4:e2b', download_gb: 4.6, why: ''};
-  const model = s.settings?.model || r.model;
-  return `<div class="asCard"><b>Set up the assistant (once)</b>
-    <p style="margin:6px 0">The assistant uses a language model that runs on your computer, through the free program <b>Ollama</b>. No data leaves your computer.</p>
-    <ol style="margin:4px 0;padding-left:18px;line-height:1.7">
-      <li>Install Ollama from <code>ollama.com</code> and start it.</li>
-      <li>Download the model: in a terminal, <code>ollama pull ${esc(model)}</code>${s.settings?.model === r.model || !s.settings?.model ? ` (${r.download_gb} GB; ${esc(r.why)})` : ''}.</li>
-      <li><button class="b" id="asRetry">Check again</button></li></ol>
-    <p class="muted" style="font-size:11.5px;margin:4px 0 0">${s.reachable ? `Ollama is running, but <code>${esc(model)}</code> is not installed${s.models?.length ? ' (installed: ' + s.models.map(esc).join(', ') + ')' : ''}.` : `No model server at <code>${esc(s.settings?.url || '')}</code>${s.memory_gb ? ` · this computer: ${s.memory_gb} GB of memory` : ''}.`}
-      A lab server or another model: ⚙.</p></div>`;
+  const s = AS.st || {};
+  return `<div class="asCard"><b>Install the assistant's model (once)</b>
+    <p style="margin:6px 0">The assistant uses a small model trained only for dmriplat (IBM Granite 4 350M, fine-tuned; about 0.46 GB).
+      It runs inside dmriplat on your computer: nothing else to install, no data leaves your computer.</p>
+    <p style="margin:6px 0">In a terminal: <code>dmri-models install assistant</code>${s.model_dir ? ` (it goes to <code>${esc(s.model_dir)}</code>)` : ''}, then
+      <button class="b" id="asRetry">Check again</button></p></div>`;
 }
 function asRender() {
   const b = $('#asBody'); if (!b) return;
@@ -529,7 +525,7 @@ async function asSend() {
   const q = $('#asIn').value.trim(); if (!q || AS.busy) return;
   $('#asIn').value = '';
   AS.view.push({kind: 'user', text: q});
-  if (!(AS.st && AS.st.reachable && AS.st.model_installed) && !(await asStatus())) { AS.view.push({kind: 'setup'}); asRender(); return; }
+  if (!(AS.st && AS.st.installed) && !(await asStatus())) { AS.view.push({kind: 'setup'}); asRender(); return; }
   AS.hist.push({role: 'user', content: q});
   await asTurn();
 }
@@ -583,26 +579,12 @@ async function asDecide(i, ok) {
   }
   asRender();
 }
-function asSettings() {
-  const s = (AS.st && AS.st.settings) || {};
-  AS.view.push({kind: 'bot', text: ''}); AS.view.pop();
-  $('#asBody').innerHTML = `<div class="asCard"><b>Assistant settings</b>
-    <div class="field"><span>Server type</span><select id="asApi"><option value="ollama" ${s.api === 'ollama' ? 'selected' : ''}>Ollama</option><option value="openai" ${s.api === 'openai' ? 'selected' : ''}>OpenAI-compatible (LM Studio, llama.cpp, vLLM)</option></select></div>
-    <div class="field"><span>Address</span><input type="text" id="asUrl" value="${esc(s.url || '')}"></div>
-    <div class="field"><span>Model</span><input type="text" id="asMdl" value="${esc(s.model || '')}" list="asMdls"><datalist id="asMdls">${(AS.st?.models || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist></div>
-    <label class="xchk"><input type="checkbox" id="asSchema" ${s.tool_schema !== false ? 'checked' : ''}> send the list of tools with each question (untick only for a model fine-tuned on dmriplat)</label>
-    <p class="muted" style="font-size:11.5px">Recommended for this computer${AS.st?.memory_gb ? ` (${AS.st.memory_gb} GB)` : ''}: <code>${esc(AS.st?.recommended?.model || 'gemma4:e2b')}</code>. A lab server: its address, e.g. <code>http://lab-gpu:11434</code>.</p>
-    <div class="row" style="gap:6px"><button class="b primary" id="asSave">Save</button><button class="b" id="asBack">Back</button></div></div>`;
-  $('#asSave').onclick = async () => { try { await post('/api/assistant/settings', {api: $('#asApi').value, url: $('#asUrl').value.trim(), model: $('#asMdl').value.trim(), tool_schema: $('#asSchema').checked}); } catch (e) {} await asStatus(); AS.view = AS.view.filter(v => v.kind !== 'setup'); asRender(); };
-  $('#asBack').onclick = asRender;
-}
 function asInit() {
   $('#asBtn').onclick = async () => { const p = $('#asPanel'); const open = p.style.display === 'none'; p.style.display = open ? 'flex' : 'none'; $('#asBtn').style.display = open ? 'none' : '';
     if (open) { const ok = await asStatus(); if (!ok && !AS.view.some(v => v.kind === 'setup')) AS.view.push({kind: 'setup'}); asRender(); $('#asIn').focus(); } };
   $('#asClose').onclick = () => { $('#asPanel').style.display = 'none'; $('#asBtn').style.display = ''; };
   $('#asSend').onclick = asSend;
   $('#asIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); asSend(); } };
-  $('#asSet').onclick = asSettings;
 }
 
 // ------------------------------------------------------------------ export for analysis elsewhere
@@ -1522,11 +1504,11 @@ window.addEventListener('load', asInit);
 <button id="asBtn" title="Ask the dmriplat assistant">💬 Ask</button>
 <div id="asPanel" style="display:none">
   <div class="asHead"><b>Assistant</b><span id="asDot" class="asDot" title=""></span><span id="asModel" class="muted" style="font-size:11.5px"></span>
-    <span style="flex:1"></span><button class="b" id="asSet" title="settings">⚙</button><button class="b" id="asClose" title="close">✕</button></div>
+    <span style="flex:1"></span><button class="b" id="asClose" title="close">✕</button></div>
   <div id="asBody"></div>
   <div class="asFoot"><textarea id="asIn" rows="2" placeholder="Ask about your study, e.g. “Which scans need review?” or “Plot FA along the left arcuate by group”"></textarea>
     <button class="b primary" id="asSend">Send</button></div>
-  <div class="muted" style="font-size:10.5px;padding:0 10px 8px">Runs on your computer. Answers can be wrong: numbers come from your data, explanations from dmriplat's glossary. Nothing runs without your approval.</div>
+  <div class="muted" style="font-size:10.5px;padding:0 10px 8px">Runs on your computer. The model chooses what to do (it can misunderstand); numbers and explanations are copied from your data and dmriplat's glossary. Nothing runs without your approval.</div>
 </div>
 
 </body>

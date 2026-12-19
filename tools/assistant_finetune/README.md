@@ -1,41 +1,48 @@
 # Fine-tuning a small model for the dmriplat assistant
 
-The assistant (`dmriplat.assistant`, the **Ask** button in the GUI) works with any model served by
-Ollama or an OpenAI-compatible server. These scripts train a *small* model only on dmriplat's own
-job — understanding a request and calling the right dmriplat tool — and test it. Retrain whenever
+The assistant (`dmriplat.assistant`, the **Ask** button in the GUI) runs dmriplat's own small model
+with ONNX Runtime. These scripts train that model only on dmriplat's own job — understanding a request and calling the right dmriplat tool — and test it. Retrain whenever
 the assistant's tools (`TOOLS` in `src/dmriplat/assistant.py`) change: the scripts import them.
 
 | file | does |
 |---|---|
 | `gen.py` | generates training requests (`train.json`) and held-out requests worded differently (`test.json`): English (French and Persian templates can be switched on); varied study contexts; refusals, clarifying questions, answers that must repeat tool results |
 | `train.py` | LoRA fine-tuning on CPU (`python train.py BASE_DIR OUT_DIR [N] [EPOCHS]`); the tool schema is *not* put in the prompt (the model learns the tools), so prompts are ~240 tokens instead of ~1150 |
-| `evalft.py` | scores a model on `test.json` and on the 16 benchmark requests: `hf:<dir>` (transformers) or `ollama:<name>` |
-| `bench.py` | the 16-request benchmark through Ollama, with tool calling |
+| `evalft.py` | scores a model on `test.json` and on the 16 typical requests: `hf:<dir>` (transformers) or `onnx:<packaged folder>` (as dmriplat runs it) |
+| `bench.py` | the 16 typical requests and their scoring |
+| `export_onnx.py` | packages a fine-tuned model as dmriplat's built-in model: ONNX with a key/value cache, 8-bit weights (4-bit embedding), tokenizer, config (`python export_onnx.py ft_granite350m dmriplat-assistant --zip`; then `dmri-models install assistant --from dmriplat-assistant.zip`) |
 
 ```bash
 pip install torch transformers peft accelerate      # CPU is enough for a 350M model
 python gen.py                                        # train.json, test.json
 python train.py ibm-granite/granite-4.0-350m ft_granite350m 3000 1
 python evalft.py hf:ft_granite350m                   # held-out requests + benchmark
-python evalft.py ollama:gemma4:e2b test              # a general model, for comparison
+python export_onnx.py ft_granite350m dmriplat-assistant --zip   # the built-in model
+python evalft.py onnx:dmriplat-assistant             # test the packaged model as dmriplat runs it
 ```
 
-Results so far (8 GB machine, 2 CPU cores, no GPU):
+Results (8 GB machine, 2 CPU cores, no GPU; "correct" = right tool with the right arguments, or no
+tool for refusals and questions):
 
-| model | held-out requests (293) | benchmark (16) | typical reply |
-|---|---|---|---|
-| Granite 4 350M fine-tuned, 2nd round (3,000 requests, 88 min) | 274 (94 %) | 16 | 2.4 s |
-| Granite 4 350M fine-tuned, 1st round (2,400 requests, 78 min) | 257 (88 %) | 16 | 2.6 s |
-| Gemma 4 E2B (not tuned) | 202 (69 %) | 15.5 | 6.5 s |
-| Granite 4 350M (not tuned) | 98 (33 %) | 9 | 4.6 s |
+| model | held-out, round-1 test (English, 265) | held-out, round-3 test (English, 298) | 16 typical | per answer |
+|---|---|---|---|---|
+| round 2, packaged (8-bit) — **shipped** (`dmriplat-assistant-1`) | 245 (92 %) | 280 (94 %) | 16 | 1.4 s |
+| round 3 (English-only data), packaged | 230 (87 %) | 274 (92 %) | 15 | 1.4 s |
+| round 1, full precision (all languages, 293) | 257 / 293 (88 %) | – | 16 | 2.6 s |
+| Granite 4 350M, not fine-tuned (all languages, 293) | 98 / 293 (33 %) | – | 9 | 4.6 s |
 
-Both fine-tuned rounds were trained with English, French and Persian requests; the scripts now
-generate English only (the GUI is in English). The held-out requests come from the same generator as the training requests (different wording),
+Round 3 (English only, more clarifying-question and wording examples) did not beat round 2:
+differences of a few per cent are within what separate training runs give. Remaining errors are
+mostly measure/bundle mix-ups in unusual word orders ("Tell me X's CC axial diffusivity value"),
+requests to export phrased as questions, and "Can I see X's map?" read as a value look-up.
+
+Rounds 1 and 2 were trained with English, French and Persian requests, round 3 with English only
+(the scripts' default; the GUI is in English). The held-out requests come from the same generator as the training requests (different wording),
 which favours the tuned model; real users' questions are the better test.
 
-Only Apache-2.0 (or similarly open) base models are used: Granite 4 (IBM) and Qwen3 are Apache 2.0;
-FunctionGemma is under Google's Gemma terms.
+The base model is Apache 2.0 (IBM Granite 4); keep any replacement under a licence that allows
+redistribution with dmriplat.
 
-To use a fine-tuned model in the GUI it must be served (e.g. converted to GGUF with llama.cpp's
-`convert_hf_to_gguf.py` and imported into Ollama with a Modelfile), then selected in the assistant's
-settings with "send the list of tools" unticked.
+The packaged model runs inside dmriplat with ONNX Runtime (`dmriplat.assistant_local`); no model
+server is needed. Quantization was checked on 60 held-out requests: full precision 56, 8-bit with
+4-bit embedding 55 (0.46 GB, 1.4 s per answer), 4-bit everywhere 28 (rejected).

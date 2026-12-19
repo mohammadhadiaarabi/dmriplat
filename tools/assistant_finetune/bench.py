@@ -1,11 +1,8 @@
-"""Benchmark (16 requests) for the dmriplat assistant's model through a local Ollama server.
+"""The 16 typical requests used to check the dmriplat assistant's model, and their scoring.
 
-Small-model benchmark for a dmriplat assistant: does the model pick the right dmriplat tool
-with the right arguments, use tool results in its answer, and refuse what no tool can do?
-Runs against a local Ollama server (OpenAI-style tool calling), CPU only."""
-import json, sys, time, re, subprocess, urllib.request
+Run them with ``python evalft.py onnx:<packaged model>`` (or ``hf:<fine-tuned folder>``)."""
+import json, re
 
-URL = "http://127.0.0.1:11434/api/chat"
 CONTEXT = ("\nStudy context: 26 scans, sub-001 to sub-026. Participant columns: group (control, patient), age, sex, site. "
            "Bundles: AF_left, AF_right, UF_left, UF_right, CST_left, CST_right, CC, IFO_left, IFO_right, ILF_left, ILF_right and more. "
            "Maps: FA, MD, AD, RD, NODDI_NDI, NODDI_ODI, FW. In run_pipeline, scans ['all'] means every scan. "
@@ -52,19 +49,6 @@ CASES = [
     ("What's a b-value?", call("explain_term", term=contains("b"))),
 ]
 
-def ask(model, msgs, think):
-    body = {"model": model, "messages": msgs, "tools": TOOLS, "stream": False, "options": {"temperature": 0, "num_ctx": 8192}}
-    if think is not None:
-        body["think"] = think
-    req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
-    t = time.time()
-    r = json.loads(urllib.request.urlopen(req, timeout=900).read())
-    return r, time.time() - t
-
-def rss():
-    out = subprocess.run("ps -eo rss,args | grep -E 'llama-server|ollama runner' | grep -v grep", shell=True, capture_output=True, text=True).stdout
-    return max([int(l.split()[0]) for l in out.splitlines()] or [0]) / 1e6
-
 def score(r, exp):
     if isinstance(exp, list):                    # several acceptable first steps
         return max((score(r, e) for e in exp), key=lambda x: x[0])
@@ -89,29 +73,3 @@ def score(r, exp):
     txt = m.get("content", "")
     ok = re.search(must, txt, re.I) and not (mustnot and re.search(mustnot, txt, re.I))
     return (1, "ok") if ok else (0, txt[:100])
-
-if __name__ == "__main__":
-    model = sys.argv[1]
-    ctx = len(sys.argv) > 3 and sys.argv[3] == "ctx"
-    if ctx:
-        SYSTEM += CONTEXT
-    think = {"on": True, "off": False, "none": None}[sys.argv[2] if len(sys.argv) > 2 else "off"]
-    ask(model, [{"role": "user", "content": "hi"}], think)       # load
-    res = []
-    peak = 0
-    for q, exp in CASES:
-        msgs = [{"role": "system", "content": SYSTEM}] + ([{"role": "user", "content": q}] if isinstance(q, str) else q)
-        try:
-            r, dt = ask(model, msgs, think)
-            s, why = score(r, exp)
-            tps = r.get("eval_count", 0) / max(r.get("eval_duration", 1) / 1e9, 1e-9)
-        except Exception as e:
-            s, why, dt, tps = 0, f"error {e}", 0, 0
-        peak = max(peak, rss())
-        res.append({"q": q if isinstance(q, str) else q[0]["content"] + " [+tool result]", "score": s, "why": why, "s": round(dt, 1), "tok_s": round(tps, 1)})
-        print(f"{s:>3} {dt:6.1f}s {tps:5.1f}t/s  {res[-1]['q'][:60]:60s} {why[:90]}", flush=True)
-    summ = {"model": model, "think": sys.argv[2] if len(sys.argv) > 2 else "off", "context": ctx, "score": sum(r["score"] for r in res), "n": len(res),
-            "median_s": sorted(r["s"] for r in res)[len(res) // 2], "tok_s": round(sorted(r["tok_s"] for r in res)[len(res) // 2], 1),
-            "peak_rss_gb": round(peak, 2), "cases": res}
-    print(json.dumps({k: v for k, v in summ.items() if k != "cases"}))
-    open(f"res_{model.replace(':', '_').replace('/', '_')}_{summ['think']}{'_ctx' if ctx else ''}.json", "w").write(json.dumps(summ, indent=1))

@@ -289,7 +289,7 @@ for the whole study (pick a bundle, a measure and *Group by* → group): each gr
 profile along the tract with its 95 % band; save the figure for a talk or paper.
 
 Stuck? The **Ask** button (bottom right) answers questions about your study and explains terms.
-The first time, it shows how to install Ollama and the recommended model (once, about 5 GB).
+The first time, install its model (once, about 0.5 GB): `dmri-models install assistant`.
 
 ---
 

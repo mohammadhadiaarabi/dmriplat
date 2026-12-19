@@ -348,8 +348,11 @@ def make(rng, pool):
 def dataset(n, pool, seed):
     rng = random.Random(seed)
     out = []
-    for _ in range(n):
+    import re
+    while len(out) < n:
         c, q, tgt = make(rng, pool)
+        if LANG_WEIGHTS[1] == LANG_WEIGHTS[2] == 0 and isinstance(q, str) and re.search(r"[À-ÿ\u0600-\u06FF]", q):
+            continue                                   # English only: skip the French/Persian fixed phrases
         msgs = [{"role": "user", "content": q}] if isinstance(q, str) else q
         out.append({"context": c["text"], "messages": msgs, "target": tgt})
     return out

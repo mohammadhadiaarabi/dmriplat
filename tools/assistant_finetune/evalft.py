@@ -1,9 +1,8 @@
 """Evaluate a model on the held-out dmriplat requests (test.json) and the 16 benchmark cases.
 
-backend hf:<path>[:tools]   a local transformers model (fine-tuned: no tool schema in the prompt)
-backend ollama:<name>       an Ollama model, tool schema in the prompt (as in bench.py)"""
-import json, re, sys, time, urllib.request
-import os
+backend hf:<path>[:tools]   a fine-tuned transformers model folder (no tool schema in the prompt)
+backend onnx:<folder>       a packaged model, run exactly as dmriplat runs it (dmriplat.assistant_local)"""
+import json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench  # noqa: E402
 
@@ -49,18 +48,16 @@ if spec.startswith("hf:"):
             calls = [{"function": {"name": "?", "arguments": {}}}]
         content = re.sub(r"<tool_call>.*?(</tool_call>|$)", "", txt, flags=re.S).strip()
         return {"message": {"content": content, "tool_calls": calls}}, time.time() - t, out.shape[1] - ids.shape[1]
-else:
-    name = spec.split(":", 1)[1]
+elif spec.startswith("onnx:"):
+    from dmriplat import assistant_local as al
+    lm = al.LocalModel(spec[5:], threads=2)
 
     def run(msgs):
-        for attempt in range(2):
-            try:
-                r, dt = bench.ask(name, msgs, False)
-                return r, dt, r.get("eval_count", 0)
-            except Exception as e:  # a crashed runner: retried once, then counted as wrong
-                err = str(e)
-                time.sleep(3)
-        return {"message": {"content": "ERROR " + err, "tool_calls": []}, "error": True}, 0.0, 0
+        t = time.time()
+        out = al.parse(lm.generate(al.render(msgs)))
+        return {"message": {"content": out["content"], "tool_calls": [{"function": c} for c in out["tool_calls"]]}}, time.time() - t, 0
+else:
+    raise SystemExit("backend must be hf:<folder> or onnx:<folder>")
 
 
 def score_test(r, tgt, ex):
@@ -97,7 +94,7 @@ def score_test(r, tgt, ex):
 
 res = {"spec": spec}
 if which in ("both", "test"):
-    data = json.load(open("test.json"))[:limit]
+    data = json.load(open(os.environ.get("TEST", "test.json")))[:limit]
     tot = [0, 0]
     times, bad = [], []
     by = {}

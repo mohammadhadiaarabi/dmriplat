@@ -1,10 +1,9 @@
 """The dmriplat assistant: a chat in the GUI that answers questions about the study and runs
-dmriplat's own functions, through a language model that runs locally (or on a lab server).
+dmriplat's own functions.
 
-dmriplat ships no model. It talks to any server with the Ollama chat API or the OpenAI chat
-API (Ollama, LM Studio, llama.cpp server, vLLM). Recommended: Gemma 4 E2B with Ollama
-(``ollama pull gemma4:e2b``, 4.6 GB; about 5.4 GB of memory while answering), which chose the
-right dmriplat function in 15.5 of 16 test requests on an 8 GB machine without a GPU.
+It uses dmriplat's own small model: IBM Granite 4 350M (Apache 2.0) fine-tuned only on these
+tools, run with ONNX Runtime on the user's computer (``dmri-models install assistant``, about
+0.46 GB; see ``dmriplat.assistant_local``). No model server, no internet.
 
 What the model can do is limited to the tools below. Reading tools run at once; the tools that
 start work (``run_pipeline``, ``export_study``) only *propose*: the GUI shows the exact request
@@ -15,14 +14,10 @@ Numbers in answers come from tool results; terms are explained from dmriplat's g
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
-DEFAULTS = {"api": "ollama", "url": "http://127.0.0.1:11434", "model": "gemma4:e2b", "tool_schema": True}
 SYSTEM = ("You are the assistant inside dmriplat, a diffusion MRI analysis program used by students. "
           "Answer briefly and simply. Use the tools to look things up or to act; never invent numbers or scan names: "
           "values must come from tool results. If no tool can do what is asked, say so.")
@@ -55,63 +50,21 @@ TOOLS = [
     _t("export_study", "Export maps in MNI space and CSV tables for statistics software.",
        {"maps": {"type": "boolean"}, "tables": {"type": "boolean"}, "resolution_mm": {"type": "number", "enum": [1, 2]}}),
 ]
+KNOWN = {t["function"]["name"] for t in TOOLS}
 ACT = {"run_pipeline", "export_study"}          # need the user's approval
 UI = {"open_viewer", "plot_tract_profile"}       # done by the GUI
 
 
-# ----------------------------------------------------------------------------- settings
-def settings(ws) -> dict:
-    s = dict(DEFAULTS)
-    s.update(ws.get().get("assistant") or {})
-    return s
+# ----------------------------------------------------------------------------- status
+MODEL_NAME = "dmriplat assistant (Granite 4 350M, fine-tuned)"
 
 
-def save_settings(ws, upd: dict) -> dict:
-    keep = {k: upd[k] for k in DEFAULTS if k in upd}
-    if "api" in keep and keep["api"] not in ("ollama", "openai"):
-        raise ValueError("api must be 'ollama' or 'openai'")
-    ws.update(lambda d: d.setdefault("assistant", {}).update(keep))
-    return settings(ws)
-
-
-def memory_gb() -> float | None:
-    try:
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
-    except (ValueError, OSError, AttributeError):
-        return None
-
-
-def recommended_model(mem_gb: float | None) -> dict:
-    if mem_gb is None or mem_gb < 12:
-        return {"model": "gemma4:e2b", "download_gb": 4.6, "why": "fits an 8 GB computer (about 5.4 GB while answering)"}
-    if mem_gb < 28:
-        return {"model": "gemma4:e4b", "download_gb": 6.6, "why": "better answers; needs about 8 GB free"}
-    return {"model": "gemma4:26b", "download_gb": 18, "why": "much better explanations on a 32 GB+ machine"}
-
-
-def _http(url, body=None, timeout=300):
-    req = urllib.request.Request(url, json.dumps(body).encode() if body is not None else None,
-                                 {"Content-Type": "application/json"})
-    return json.loads(urllib.request.urlopen(req, timeout=timeout).read())
-
-
-def status(ws) -> dict:
-    """Settings, whether the model server answers, its models, and a recommendation."""
-    s = settings(ws)
-    mem = memory_gb()
-    out = {"settings": s, "memory_gb": None if mem is None else round(mem, 1), "recommended": recommended_model(mem),
-           "reachable": False, "models": [], "model_installed": False}
-    try:
-        if s["api"] == "ollama":
-            out["models"] = [m["name"] for m in _http(s["url"].rstrip("/") + "/api/tags", timeout=4).get("models", [])]
-        else:
-            out["models"] = [m["id"] for m in _http(s["url"].rstrip("/") + "/v1/models", timeout=4).get("data", [])]
-        out["reachable"] = True
-        out["model_installed"] = any(m == s["model"] or m.split(":")[0] == s["model"] or m == s["model"] + ":latest"
-                                     for m in out["models"])
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        out["error"] = str(exc)
-    return out
+def status(ws=None) -> dict:
+    """Whether the built-in model is installed, and where."""
+    from .assistant_local import available, model_dir
+    ok = available()
+    return {"model": MODEL_NAME, "installed": ok, "model_dir": str(model_dir()),
+            "install": "dmri-models install assistant"}
 
 
 # ----------------------------------------------------------------------------- study context and tools
@@ -149,8 +102,7 @@ def context(ws) -> str:
                 pass
         if bundles and maps:
             break
-    scan_list = ", ".join(scans) if len(scans) <= 40 else f"{scans[0]} to {scans[-1]}"
-    return (f"\nStudy context: {len(scans)} scans: {scan_list}. Participant columns: {colstr}. "
+    return (f"\nStudy context: {len(scans)} scans, {scans[0]} to {scans[-1]}. Participant columns: {colstr}. "
             f"Bundles: {', '.join(sorted(bundles)) or 'none yet'}. Maps: {', '.join(sorted(maps)) or 'FA, MD, AD, RD'}. "
             "In run_pipeline, scans ['all'] means every scan. "
             "Act directly with a tool when the request is clear; ask only when it is really ambiguous.")
@@ -346,54 +298,102 @@ def execute_action(ws, name: str, request: dict) -> dict:
 
 
 # ----------------------------------------------------------------------------- the model
-def _call_model(s: dict, messages: list, with_tools: bool = True) -> dict:
-    """One model turn → {"content", "tool_calls": [{"name", "arguments"}]}."""
-    if s["api"] == "ollama":
-        body = {"model": s["model"], "messages": messages, "stream": False, "think": False,
-                "options": {"temperature": 0, "num_ctx": 8192}}
-        if with_tools and s.get("tool_schema", True):
-            body["tools"] = TOOLS
-        r = _http(s["url"].rstrip("/") + "/api/chat", body)
-        m = r.get("message") or {}
-        calls = [{"name": c["function"]["name"], "arguments": c["function"].get("arguments") or {}} for c in m.get("tool_calls") or []]
-        return {"content": m.get("content", ""), "tool_calls": calls}
-    body = {"model": s["model"], "messages": [_to_openai(x) for x in messages], "temperature": 0}
-    if with_tools and s.get("tool_schema", True):
-        body["tools"] = TOOLS
-    r = _http(s["url"].rstrip("/") + "/v1/chat/completions", body)
-    m = (r.get("choices") or [{}])[0].get("message") or {}
-    calls = []
-    for c in m.get("tool_calls") or []:
-        a = c["function"].get("arguments") or "{}"
-        try:
-            a = json.loads(a) if isinstance(a, str) else a
-        except ValueError:
-            a = {}
-        calls.append({"name": c["function"]["name"], "arguments": a, "id": c.get("id")})
-    return {"content": m.get("content") or "", "tool_calls": calls}
+def _call_model(messages: list) -> dict:
+    """One model turn → {"content", "tool_calls": [{"name", "arguments"}]} (the model knows the tools)."""
+    from .assistant_local import available, chat_turn
+    if not available():
+        raise RuntimeError("the assistant's model is not installed: dmri-models install assistant")
+    return chat_turn(messages)
 
 
-def _to_openai(m: dict) -> dict:
-    if m.get("role") == "assistant" and m.get("tool_calls"):
-        return {"role": "assistant", "content": m.get("content") or "", "tool_calls": [
-            {"id": f"call_{i}", "type": "function", "function": {"name": c["function"]["name"],
-                                                                "arguments": json.dumps(c["function"].get("arguments") or {})}}
-            for i, c in enumerate(m["tool_calls"])]}
-    if m.get("role") == "tool":
-        return {"role": "tool", "content": m["content"], "tool_call_id": m.get("tool_call_id", "call_0")}
-    return {"role": m["role"], "content": m.get("content", "")}
+def current_exchange(history: list) -> list:
+    """The part of the conversation the model sees: the latest question (and what followed it).
+    The small model was trained on one question at a time; earlier questions are left out, except
+    when the latest message answers a question the assistant asked ("Which scan?" → "sub-003")."""
+    users = [i for i, m in enumerate(history) if m.get("role") == "user"]
+    if not users:
+        return history
+    i = users[-1]
+    if i >= 2 and history[i - 1].get("role") == "assistant" and not history[i - 1].get("tool_calls") \
+            and str(history[i - 1].get("content", "")).rstrip().endswith("?") and history[i - 2].get("role") == "user":
+        q = history[i - 2]["content"] + " " + history[i]["content"]   # the question, completed by the answer
+        return [{"role": "user", "content": q}] + history[i + 1:]
+    return history[i:]
+
+
+def _fmt(v) -> str:
+    if isinstance(v, float):
+        return f"{v:.4g}" if abs(v) >= 1e-3 or v == 0 else f"{v:.3g}"
+    return str(v)
+
+
+def answer(name: str, args: dict, res: dict) -> str:
+    """The reply to a reading tool, written by dmriplat from the result itself (the model chose the
+    tool; numbers and explanations are copied, never paraphrased)."""
+    if "error" in res:
+        return f"I couldn't do that: {res['error']}."
+    if name == "list_scans":
+        n, st = res.get("count", 0), res.get("status", "all")
+        verb = {"all": ("in the study", "in the study"), "processed": ("is processed", "are processed"),
+                "needs_review": ("needs review", "need review"), "failed": ("failed", "failed"),
+                "not_processed": ("is not processed yet", "are not processed yet")}.get(st, (st, st))
+        if not n:
+            return f"No scan {verb[0]}."
+        return f"{n} scan{'s' if n != 1 else ''} {verb[0] if n == 1 else verb[1]}: {', '.join(res['scans'])}."
+    if name == "get_scan_summary":
+        flags = (res.get("qa_flags") or []) + (res.get("cohort_flags") or [])
+        state = res.get("state")
+        if state != "processed":
+            extra = f" Last error: {res['last_error']}" if res.get("last_error") else ""
+            return f"{res['scan']} is {state or 'not processed'}.{extra}"
+        if flags:
+            txt = f"{res['scan']} needs a look: " + "; ".join(flags) + "."
+            if any("motion" in f.lower() or "displacement" in f.lower() or "translation" in f.lower() for f in flags):
+                txt += " Strong head motion can blur the data and bias FA."
+            if any("snr" in f.lower() for f in flags):
+                txt += " Low signal-to-noise makes every measure noisier."
+            return txt + " Open its QA report and decide in the Study tab whether to keep it."
+        parts = [f"{k.replace('_', ' ')} {_fmt(res[k])}" for k in ("mean_fd_mm", "snr_b0", "FA_median_brain") if k in res]
+        return f"{res['scan']} passed the quality checks" + (f" ({', '.join(parts)})" if parts else "") + "."
+    if name == "get_measure":
+        t = f"{res['measure']} of {res['scan']} in {res['bundle'].replace('whole_brain', 'the whole brain')}: {_fmt(res['value'])}."
+        if "study_mean" in res:
+            z = (res["value"] - res["study_mean"]) / res["study_sd"] if res.get("study_sd") else 0
+            where = "close to" if abs(z) < 1 else ("above" if z > 0 else "below")
+            t += (f" That is {where} the other {res['n_other_scans']} scans (mean {_fmt(res['study_mean'])}, "
+                  f"SD {_fmt(res['study_sd'])}).")
+            if abs(z) >= 2:
+                t += " More than two SD away: check this scan's quality before interpreting it."
+        return t
+    if name == "explain_term":
+        t = f"{res.get('name') or res['term']}"
+        t += f" ({res['units']})" if res.get("units") else ""
+        t += f": {res.get('what', '')}"
+        if res.get("typical"):
+            t += f" Typical values: {res['typical']}"
+        if res.get("reading"):
+            t += f" Reading it: {res['reading']}"
+        return t
+    return json.dumps(res)
+
+
+def _shown_text(name, args, res) -> str:
+    if name == "open_viewer":
+        return f"Showing {res.get('item')} of {res.get('scan')} in the Viewer tab."
+    g = f", grouped by {args['group_by']}" if args.get("group_by") else ""
+    v = {"lr": " (left and right)", "asym": " (left–right asymmetry)"}.get(args.get("view"), "")
+    return f"Showing {args.get('metric')} along {args.get('bundle')}{v}{g} in the Tracts tab."
 
 
 def chat(ws, history: list) -> dict:
     """Continue the conversation. ``history``: [{"role": "user"|"assistant"|"tool", ...}] as the
     GUI keeps it. Returns {"messages": new messages to append, "actions": GUI actions,
     "proposal": an action waiting for approval, or None}."""
-    s = settings(ws)
-    msgs = [{"role": "system", "content": SYSTEM + context(ws)}] + history
+    msgs = [{"role": "system", "content": SYSTEM + context(ws)}] + current_exchange(history)
     new, actions = [], []
     t0 = time.time()
     for _ in range(MAX_ROUNDS):
-        out = _call_model(s, msgs + new)
+        out = _call_model(msgs + new)
         calls = out["tool_calls"]
         if not calls:
             new.append({"role": "assistant", "content": out["content"].strip()})
@@ -405,6 +405,11 @@ def chat(ws, history: list) -> dict:
                 args = json.loads(args)
             except ValueError:
                 args = {}
+        if name not in KNOWN:                             # the model made up a tool: refuse plainly
+            new.append({"role": "assistant", "content": "I can't do that: it is not one of the things I can do in dmriplat "
+                        "(list scans, explain terms, look up measures, show maps, plot tract profiles, propose "
+                        "processing or an export)."})
+            break
         new.append({"role": "assistant", "content": out["content"] or "", "tool_calls": [{"type": "function",
                     "function": {"name": name, "arguments": args}}]})
         if name in ACT:
@@ -422,15 +427,20 @@ def chat(ws, history: list) -> dict:
                     {"error": f"no scan {args.get('scan')!r} in this study"}
             else:
                 res = {"shown": True, **args}
-            if "error" not in res:
-                actions.append({"action": name, **{k: v for k, v in res.items() if k != "shown"}, **({} if name != "plot_tract_profile" else args)})
             new.append({"role": "tool", "content": json.dumps(res)})
-            continue
+            if "error" in res:
+                new.append({"role": "assistant", "content": f"I couldn't find that: {res['error']}."})
+            else:
+                actions.append({"action": name, **{k: v for k, v in res.items() if k != "shown"}, **({} if name != "plot_tract_profile" else args)})
+                new.append({"role": "assistant", "content": _shown_text(name, args, res)})
+            break
         try:
             res = run_tool(ws, name, args)
-        except Exception as exc:  # reported to the model, which tells the user
+        except Exception as exc:  # reported to the user
             res = {"error": f"{type(exc).__name__}: {exc}"}
         new.append({"role": "tool", "content": json.dumps(res, default=str)[:6000]})
+        new.append({"role": "assistant", "content": answer(name, args, res)})
+        break                                               # dmriplat writes the answer: no invented numbers
     else:
         new.append({"role": "assistant", "content": "I could not finish this in a few steps; please ask more specifically."})
     return {"messages": new, "actions": actions, "proposal": None, "seconds": round(time.time() - t0, 1)}

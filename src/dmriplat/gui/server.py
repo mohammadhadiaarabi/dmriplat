@@ -768,7 +768,7 @@ class Handler(BaseHTTPRequestHandler):
             if api == ["fetch"]:
                 f = self.ws.root / "fetch_status.json"
                 return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
-            if api == ["assistant", "status"]:  # model server reachable? models? recommendation
+            if api == ["assistant", "status"]:  # built-in model installed?
                 from ..assistant import status as assistant_status
                 return self._json(assistant_status(self.ws))
             if api == ["export"]:  # progress of the running export, or the last one
@@ -1052,18 +1052,12 @@ class Handler(BaseHTTPRequestHandler):
                                                    body.get("note", ""), body.get("reviewer", "")))
                 except KeyError:
                     return self._err(404, "no such scan")
-            if api == ["assistant", "settings"]:
-                from ..assistant import save_settings
-                try:
-                    return self._json(save_settings(self.ws, body))
-                except ValueError as exc:
-                    return self._err(400, str(exc))
             if api == ["assistant", "chat"]:
                 from ..assistant import chat
                 try:
                     return self._json(chat(self.ws, body.get("history") or []))
                 except Exception as exc:  # model server down, bad answer: shown in the chat
-                    return self._err(502, f"the assistant's model did not answer: {exc}")
+                    return self._err(502, f"the assistant could not answer: {exc}")
             if api == ["assistant", "approve"]:   # the user clicked Approve on a proposed action
                 from ..assistant import execute_action
                 try:
