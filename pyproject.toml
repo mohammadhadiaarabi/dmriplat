@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 authors = [{name = "the dmriplat authors"}]
 keywords = ["diffusion MRI", "tractography", "connectome", "DTI", "NODDI", "BIDS", "OpenNeuro", "neuroimaging"]
 classifiers = ["Programming Language :: Python :: 3", "Operating System :: MacOS", "Operating System :: POSIX :: Linux", "Operating System :: Microsoft :: Windows", "Intended Audience :: Science/Research", "Topic :: Scientific/Engineering :: Medical Science Apps."]
-dependencies = ["numpy>=1.22", "scipy>=1.8", "nibabel>=4.0", "matplotlib>=3.5", "threadpoolctl>=3", "psutil>=5.8"]
+dependencies = ["numpy>=1.22", "scipy>=1.8", "nibabel>=4.0", "matplotlib>=3.5", "threadpoolctl>=3", "psutil>=5.8", "tomli>=1.1; python_version < '3.11'"]
 
 [project.urls]
 Homepage = "https://github.com/mohammadhadiaarabi/dmriplat"

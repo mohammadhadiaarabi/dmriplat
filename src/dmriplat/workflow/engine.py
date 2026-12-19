@@ -121,7 +121,10 @@ def schema() -> list:
 # ----------------------------------------------------------------------------- workflow files
 def load_workflow(path_or_text) -> dict:
     """TOML or JSON file (or text) → {"name", "description", "steps": [{"module", "params"}]}."""
-    import tomllib
+    try:
+        import tomllib
+    except ModuleNotFoundError:   # Python 3.10
+        import tomli as tomllib
     p = Path(str(path_or_text))
     text = p.read_text(encoding="utf-8") if (len(str(path_or_text)) < 4096 and p.exists()) else str(path_or_text)
     try:
