@@ -771,6 +771,32 @@ class Handler(BaseHTTPRequestHandler):
             if api == ["export"]:  # progress of the running export, or the last one
                 f = self.ws.root / "export_status.json"
                 return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
+            if api == ["tracts", "options"]:  # tract profiles across the study: sources, bundles, metrics, columns
+                from ..tract_cohort import options as tract_options
+                try:
+                    return self._json(tract_options(self.ws, q.get("sample", "analysis")))
+                except ValueError as exc:
+                    return self._err(400, str(exc))
+            if api in (["tracts", "profiles"], ["tracts", "csv"]):
+                from ..tract_cohort import profiles as tract_profiles, summary_csv
+                try:
+                    res = tract_profiles(self.ws, q.get("source", ""), q.get("bundle", ""), q.get("metric", "FA"),
+                                         q.get("sample", "analysis"), q.get("by", ""), q.get("view", "bundle"),
+                                         q.get("all", "0") != "1")
+                except ValueError as exc:
+                    return self._err(400, str(exc))
+                if api[1] == "profiles":
+                    return self._json(res)
+                body = summary_csv(res).encode("utf-8")
+                name = f"profiles_{res['bundle']}_{res['metric']}_{res['view']}.csv".replace("/", "_")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if api == ["export", "options"]:  # what an export of the sample would contain
                 from ..export import available
                 try:

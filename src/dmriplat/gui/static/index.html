@@ -121,6 +121,7 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
       <button data-t="connectome">Connectome</button>
       <button data-t="qa">QA report</button>
       <button data-t="study">Study</button>
+      <button data-t="tracts">Tracts</button>
       <button data-t="export">Export</button>
       <button data-t="models">Models</button>
     </nav>
@@ -157,6 +158,7 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
     <div class="tab" id="tab-connectome"></div>
     <div class="tab" id="tab-qa"></div>
     <div class="tab" id="tab-study"></div>
+    <div class="tab" id="tab-tracts"></div>
     <div class="tab" id="tab-export"></div>
     <div class="tab" id="tab-models"></div>
   </section>
@@ -231,9 +233,236 @@ async function showTab(t) {
     }
   }
   ({overview: renderOverview, run: renderRun, jobs: renderJobs, viewer: initViewer, bundles: renderBundles,
-    connectome: renderConnectome, qa: renderQA, study: renderStudy, export: renderExport, models: renderModels})[t]?.();
+    connectome: renderConnectome, qa: renderQA, study: renderStudy, tracts: renderTracts, export: renderExport, models: renderModels})[t]?.();
 }
 
+
+// ------------------------------------------------------------------ tract profiles across the study
+let TR = {sample: 'analysis', source: '', bundle: '', metric: 'FA', by: '', view: 'bundle', all: false, indiv: true,
+          opt: null, data: null, hover: null, yaw: 90, pitch: 10, scanHi: null, note: null, lastBundle: null};
+const TRPAL = ['#2a7ab9', '#d1495b', '#3c9d5d', '#e0a526', '#7b5ea7', '#5aa9b3', '#a0522d', '#777777'];
+const VIR = ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'];
+const lerpHex = (a, b, t) => { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const A = p(a), B = p(b);
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+const viridis = t => { t = Math.max(0, Math.min(1, t)); const k = Math.min(3, Math.floor(t * 4)); return lerpHex(VIR[k], VIR[k + 1], t * 4 - k); };
+const fmtV = v => v == null ? '–' : (Math.abs(v) < 0.01 && v !== 0 ? v.toExponential(2) : v.toFixed(3));
+
+async function renderTracts() {
+  const el = $('#tab-tracts');
+  try { TR.opt = await api('/api/tracts/options?sample=' + TR.sample); } catch (e) { el.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  const srcs = Object.keys(TR.opt.sources);
+  if (!srcs.length) { el.innerHTML = `<div class="card"><h3>Tract profiles across the study</h3><p class="muted">No tract profiles in the ${TR.sample === 'analysis' ? 'analysis sample' : 'processed scans'} yet. Run the pipeline with tractometry (Run pipeline → bundles and tract profiles), then come back.</p></div>`; return; }
+  if (!TR.opt.sources[TR.source]) TR.source = srcs[0];
+  const S = TR.opt.sources[TR.source];
+  if (!S.bundles.includes(TR.bundle)) TR.bundle = S.bundles.includes('AF_left') ? 'AF_left' : S.bundles[0];
+  if (!S.metrics.includes(TR.metric)) TR.metric = S.metrics[0];
+  const cols = Object.keys(TR.opt.columns);
+  if (TR.by && !cols.includes(TR.by)) TR.by = '';
+  el.innerHTML = `
+  <div class="card"><h3>Tract profiles across the study</h3>
+    <p class="muted" style="margin-top:0;font-size:13px">A <b>tract profile</b> is a measure (FA, MD…) read at 100 points along a bundle, from one end to the other.
+      Point 50 is the same place in every brain, so profiles can be compared between people. Differences are often local — at one segment
+      of a tract — and a single average over the whole bundle can miss them.</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px">
+      <label>Scans <select id="trSample"><option value="analysis" ${TR.sample === 'analysis' ? 'selected' : ''}>analysis sample</option><option value="processed" ${TR.sample === 'processed' ? 'selected' : ''}>all processed, not excluded</option></select></label>
+      ${srcs.length > 1 ? `<label>Profiles <select id="trSource">${srcs.map(s => `<option ${s === TR.source ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>` : ''}
+      <label>Bundle <input type="text" id="trBundle" list="trBundles" value="${esc(TR.bundle)}" style="width:150px"><datalist id="trBundles">${S.bundles.map(b => `<option value="${esc(b)}">`).join('')}</datalist></label>
+      <label>Measure <select id="trMetric">${S.metrics.map(m => `<option ${m === TR.metric ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
+      <label>Group by <select id="trBy"><option value="">— (all scans together)</option>${cols.map(c => `<option ${c === TR.by ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    </div>
+    <div class="row" style="flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;margin-top:8px">
+      <span>View <select id="trView"><option value="bundle" ${TR.view === 'bundle' ? 'selected' : ''}>this bundle</option>
+        <option value="lr" ${TR.view === 'lr' ? 'selected' : ''}>left and right side by side</option>
+        <option value="asym" ${TR.view === 'asym' ? 'selected' : ''}>left–right asymmetry</option></select></span>
+      <label class="xchk"><input type="checkbox" id="trIndiv" ${TR.indiv ? 'checked' : ''}> individual scans</label>
+      <label class="xchk" title="points covered by fewer than 10 streamlines, or without a value"><input type="checkbox" id="trAll" ${TR.all ? 'checked' : ''}> keep unreliable points</label>
+      <span style="flex:1"></span>
+      <button class="b" id="trSvg">Save figure (SVG)</button><button class="b" id="trPng">Save figure (PNG)</button><a class="b" id="trCsv">Save data (CSV)</a>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 300px;gap:12px;margin-top:10px;align-items:start">
+      <div><div id="trPlot" style="background:#fff;border-radius:6px"></div><div id="trRead" style="font-size:12px;min-height:34px;margin-top:6px"></div></div>
+      <div><div style="position:relative;background:#0f1216;border-radius:8px"><canvas id="trGL" width="600" height="600" style="width:300px;height:300px;cursor:grab"></canvas></div>
+        <div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap"><button class="b" data-trv="90,10">left</button><button class="b" data-trv="-90,10">right</button>
+          <button class="b" data-trv="0,89">top</button><button class="b" data-trv="180,5">front</button><button class="b" data-trv="0,5">back</button></div>
+        <p class="muted" style="font-size:11.5px;margin:4px 0 0">The bundle's average course (MNI), coloured by the measure from low (dark) to high (yellow); other bundles in grey.
+          Drag to turn it. Point at the profile to see where that point lies on the tract.</p></div>
+    </div></div>
+  <div class="card"><h3>Reading the plot</h3><ul style="font-size:13px;margin:0;padding-left:18px">
+    <li><b>Thick line</b>: the group's average at each point. <b>Band</b>: the 95 % confidence interval of that average — where the true group average probably lies. With few scans the band is wide.</li>
+    <li><b>Thin lines</b>: individual scans. Point at one to see which scan it is; click it to open that scan.</li>
+    <li>Bands that are far apart over a stretch of the tract suggest a difference there; bands that overlap do not show there is none. To <b>test</b> a difference (with covariates such as age, and correction for testing many points), use your statistics software with <code>tables/tract_profiles.csv</code> from the Export tab.</li>
+    <li>Profile ends (first and last points) are covered by few streamlines and are often unreliable; they are left out unless you tick “keep unreliable points”.</li>
+    <li><b>Asymmetry</b> = (left − right) / mean of the two, per point: positive where the value is higher on the left.</li></ul></div>`;
+  const reload = () => loadTracts();
+  $('#trSample').onchange = e => { TR.sample = e.target.value; renderTracts(); };
+  if ($('#trSource')) $('#trSource').onchange = e => { TR.source = e.target.value; renderTracts(); };
+  $('#trBundle').onchange = e => { if (S.bundles.includes(e.target.value)) { TR.bundle = e.target.value; reload(); } };
+  $('#trMetric').onchange = e => { TR.metric = e.target.value; reload(); };
+  $('#trBy').onchange = e => { TR.by = e.target.value; reload(); };
+  $('#trView').onchange = e => { TR.view = e.target.value; reload(); };
+  $('#trIndiv').onchange = e => { TR.indiv = e.target.checked; drawTracts(); };
+  $('#trAll').onchange = e => { TR.all = e.target.checked; reload(); };
+  $('#trSvg').onclick = () => saveTractFig('svg');
+  $('#trPng').onclick = () => saveTractFig('png');
+  $$('[data-trv]').forEach(b => b.onclick = () => { [TR.yaw, TR.pitch] = b.dataset.trv.split(',').map(Number); draw3D(); });
+  const cv = $('#trGL'); let drag = null;
+  cv.onmousedown = e => { drag = [e.clientX, e.clientY, TR.yaw, TR.pitch]; cv.style.cursor = 'grabbing'; };
+  window.addEventListener('mouseup', () => { drag = null; if (cv) cv.style.cursor = 'grab'; });
+  cv.onmousemove = e => { if (!drag) return; TR.yaw = drag[2] + (e.clientX - drag[0]) * 0.6; TR.pitch = Math.max(-89, Math.min(89, drag[3] + (e.clientY - drag[1]) * 0.6)); draw3D(); };
+  loadTracts();
+}
+
+function trQuery() {
+  return `sample=${TR.sample}&source=${encodeURIComponent(TR.source)}&bundle=${encodeURIComponent(TR.bundle)}&metric=${encodeURIComponent(TR.metric)}&by=${encodeURIComponent(TR.by)}&view=${TR.view}&all=${TR.all ? 1 : 0}`;
+}
+async function loadTracts() {
+  $('#trPlot').innerHTML = '<p class="muted" style="padding:12px;color:#666">loading…</p>';
+  try { TR.data = await api('/api/tracts/profiles?' + trQuery()); }
+  catch (e) {
+    if (TR.view !== 'bundle' && /partner/.test(e.message)) { TR.view = 'bundle'; $('#trView').value = 'bundle'; TR.note = `${TR.bundle} has no left/right partner: showing the bundle alone.`; return loadTracts(); }
+    $('#trPlot').innerHTML = `<p class="bad" style="padding:12px">${esc(e.message)}</p>`; return; }
+  $('#trCsv').href = '/api/tracts/csv?' + trQuery(); $('#trCsv').setAttribute('download', '');
+  if (TR.data.bundle !== TR.lastBundle) { TR.yaw = /_(right|R)$/.test(TR.data.bundle) ? -90 : 90; TR.pitch = 10; TR.lastBundle = TR.data.bundle; }
+  TR.hover = null; drawTracts(); draw3D(); TR.note = null;
+}
+
+function trColour(D, c, groups) {
+  if (D.numeric_by) { const v = parseFloat(c.group); return isFinite(v) ? viridis((v - TR.nlo) / ((TR.nhi - TR.nlo) || 1)) : '#999'; }
+  const i = groups.indexOf(c.group || (D.by ? '(no value)' : 'all scans')); return i < 0 ? '#999' : TRPAL[i % TRPAL.length];
+}
+function drawTracts() {
+  const D = TR.data; if (!D) return;
+  const box = $('#trPlot'); const W0 = Math.max(420, box.clientWidth || 700);
+  const np = D.panels.length, H = 340, ml = 58, mr = 12, mt = 30, mb = 62;
+  const pw = (W0 - ml - mr - (np - 1) * 24) / np;
+  const vals = [];
+  D.panels.forEach(p => { (TR.indiv ? p.curves.map(c => c.values) : []).concat(p.groups.flatMap(g => [g.lo, g.hi, g.mean])).forEach(a => a.forEach(v => { if (v != null && isFinite(v)) vals.push(v); })); });
+  if (!vals.length) { box.innerHTML = '<p style="padding:12px;color:#666">no values</p>'; return; }
+  vals.sort((a, b) => a - b);
+  let lo = vals[Math.floor(vals.length * 0.005)], hi = vals[Math.ceil(vals.length * 0.995) - 1];
+  const pad = (hi - lo) * 0.06 || 0.01; lo -= pad; hi += pad;
+  const nN = (D.panels[0].groups[0] || {mean: Array(100)}).mean.length;
+  if (D.numeric_by) { const g = D.panels.flatMap(p => p.curves.map(c => parseFloat(c.group))).filter(isFinite); TR.nlo = Math.min(...g); TR.nhi = Math.max(...g); }
+  const groups = D.panels[0].groups.map(g => g.name);
+  const step = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(step))), nice = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= step);
+  const ticks = []; for (let t = Math.ceil(lo / nice) * nice; t <= hi + 1e-12; t += nice) ticks.push(+t.toPrecision(10));
+  const dec = Math.max(0, -Math.floor(Math.log10(nice)) + (nice / mag === 2.5 ? 1 : 0));
+  const fmtT = t => Math.abs(t) < 1e-3 && t !== 0 ? t.toExponential(1) : t.toFixed(Math.min(dec, 6));
+  const Y = v => mt + (hi - v) / (hi - lo) * (H - mt - mb);
+  const dir = D.geometry.direction;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" id="trSVG" width="${W0}" height="${H}" viewBox="0 0 ${W0} ${H}" font-family="Helvetica, Arial, sans-serif" font-size="12">
+    <rect width="${W0}" height="${H}" fill="#fff"/>`;
+  D.panels.forEach((p, k) => {
+    const x0 = ml + k * (pw + 24), X = j => x0 + j / (nN - 1) * pw;
+    const path = a => { let d = '', pen = false; a.forEach((v, j) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(j).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; }); return d; };
+    s += `<g>`;
+    ticks.forEach(t => { s += `<line x1="${x0}" x2="${x0 + pw}" y1="${Y(t)}" y2="${Y(t)}" stroke="#eee"/>`; if (k === 0) s += `<text x="${x0 - 6}" y="${Y(t) + 4}" text-anchor="end" fill="#444">${fmtT(t)}</text>`; });
+    if (D.view === 'asym' && lo < 0 && hi > 0) s += `<line x1="${x0}" x2="${x0 + pw}" y1="${Y(0)}" y2="${Y(0)}" stroke="#999"/>`;
+    [0, 20, 40, 60, 80, nN - 1].forEach(j => s += `<text x="${X(j)}" y="${H - mb + 16}" text-anchor="middle" fill="#444">${j}</text>`);
+    s += `<line x1="${x0}" x2="${x0 + pw}" y1="${H - mb}" y2="${H - mb}" stroke="#444"/><line x1="${x0}" x2="${x0}" y1="${mt}" y2="${H - mb}" stroke="#444"/>`;
+    s += `<text x="${x0}" y="${H - mb + 32}" fill="#444">${esc(dir.start)}</text><text x="${x0 + pw}" y="${H - mb + 32}" text-anchor="end" fill="#444">${esc(dir.end)}</text>`;
+    s += `<text x="${x0 + pw / 2}" y="${H - mb + 32}" text-anchor="middle" fill="#444">point along the tract</text>`;
+    s += `<text x="${x0 + pw / 2}" y="18" text-anchor="middle" font-weight="bold" fill="#222">${esc(p.title)}</text>`;
+    if (TR.indiv) p.curves.forEach(c => s += `<path d="${path(c.values)}" fill="none" stroke="${trColour(D, c, groups)}" stroke-width="${TR.scanHi === c.scan ? 2.2 : 0.8}" stroke-opacity="${TR.scanHi === c.scan ? 1 : 0.35}" data-scan="${esc(c.scan)}" class="trc"/>`);
+    p.groups.forEach((g, i) => {
+      const col = D.numeric_by ? '#222' : TRPAL[i % TRPAL.length];
+      let up = '', dn = ''; const segs = [];
+      g.lo.forEach((v, j) => { if (v == null || g.hi[j] == null) { if (up) segs.push(up + dn + 'Z'); up = dn = ''; return; }
+        up += (up ? 'L' : 'M') + X(j).toFixed(1) + ' ' + Y(g.hi[j]).toFixed(1); dn = 'L' + X(j).toFixed(1) + ' ' + Y(v).toFixed(1) + dn; });
+      if (up) segs.push(up + dn + 'Z');
+      s += `<path d="${segs.join(' ')}" fill="${col}" fill-opacity="0.18" stroke="none"/>`;
+      s += `<path d="${path(g.mean)}" fill="none" stroke="${col}" stroke-width="2.4"/>`;
+    });
+    s += `<rect x="${x0}" y="${mt}" width="${pw}" height="${H - mt - mb}" fill="transparent" class="trHit" data-x0="${x0}" data-pw="${pw}"/>`;
+    s += `<line class="trCur" x1="0" x2="0" y1="${mt}" y2="${H - mb}" stroke="#000" stroke-dasharray="3 3" visibility="hidden"/>`;
+    s += `</g>`;
+  });
+  s += `<text transform="translate(14 ${(mt + H - mb) / 2}) rotate(-90)" text-anchor="middle" fill="#222">${esc(D.view === 'asym' ? 'asymmetry index (' + D.metric + ')' : D.metric)}</text>`;
+  let lx = ml + 8, ly = mt + 6;
+  if (D.numeric_by) {
+    const bx = W0 - mr - 160;
+    for (let i = 0; i < 40; i++) s += `<rect x="${bx + i * 3}" y="${mt + 2}" width="3" height="9" fill="${viridis(i / 39)}"/>`;
+    const nf = v => (+v.toPrecision(4)).toString();
+    s += `<text x="${bx - 4}" y="${mt + 10}" text-anchor="end" fill="#444" font-size="11">${esc(D.by)} ${nf(TR.nlo)}</text><text x="${bx + 124}" y="${mt + 10}" fill="#444" font-size="11">${nf(TR.nhi)}</text>`;
+  } else D.panels[0].groups.forEach((g, i) => { s += `<rect x="${W0 - mr - 170}" y="${ly + i * 16}" width="14" height="4" fill="${TRPAL[i % TRPAL.length]}"/><text x="${W0 - mr - 150}" y="${ly + i * 16 + 6}" fill="#222" font-size="11">${esc(g.name)} (n = ${g.n_scans})</text>`; });
+  s += `<text x="8" y="${H - 8}" fill="#666" font-size="10">${esc(D.source)} · thick lines: group average · bands: 95 % confidence interval of the average${TR.indiv ? ' · thin lines: scans' : ''}${D.reliable_only ? ' · unreliable points left out' : ''}${D.geometry.partner_reversed ? ' · ' + esc(D.geometry.partner) + ' reversed to match' : ''}${Object.values(D.geometry.scans_reversed || {}).some(n => n) ? ' · ' + Object.entries(D.geometry.scans_reversed).filter(([, n]) => n).map(([b, n]) => n + ' scan(s) of ' + esc(b) + ' turned round') .join(', ') : ''}</text>`;
+  s += `</svg>`;
+  box.innerHTML = s;
+  // interaction: one transparent layer per panel on top; the curve nearest the pointer (within 6 px) is highlighted
+  $$('#trSVG .trHit').forEach((r, k) => {
+    const p = D.panels[k], x0 = +r.dataset.x0, pw = +r.dataset.pw;
+    const setHi = scan => { if (TR.scanTip === scan) return; TR.scanTip = scan;
+      $$('#trSVG .trc').forEach(c => { const on = c.dataset.scan === scan; c.setAttribute('stroke-width', on ? 2.4 : 0.8); c.setAttribute('stroke-opacity', on ? 1 : 0.35); if (on) c.parentNode.insertBefore(c, c.parentNode.querySelector('.trHit')); }); };
+    r.onmousemove = e => { const svg = $('#trSVG'), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+      TR.hover = Math.max(0, Math.min(nN - 1, Math.round((q.x - x0) / pw * (nN - 1))));
+      $$('#trSVG .trCur').forEach((c, kk) => { const xx = ml + kk * (pw + 24) + TR.hover / (nN - 1) * pw; c.setAttribute('x1', xx); c.setAttribute('x2', xx); c.setAttribute('visibility', 'visible'); });
+      let best = null, bd = 6;
+      if (TR.indiv) p.curves.forEach(c => { const v = c.values[TR.hover]; if (v == null) return; const d = Math.abs(Y(v) - q.y); if (d < bd) { bd = d; best = c.scan; } });
+      setHi(best); r.style.cursor = best ? 'pointer' : 'crosshair';
+      trReadout(); draw3D(); };
+    r.onmouseleave = () => { TR.hover = null; setHi(null); $$('#trSVG .trCur').forEach(c => c.setAttribute('visibility', 'hidden')); trReadout(); draw3D(); };
+    r.onclick = () => { if (TR.scanTip) selectSubject(TR.scanTip).then(() => showTab('bundles')); };
+  });
+  trReadout();
+}
+function trReadout() {
+  const D = TR.data, el = $('#trRead'); if (!D || !el) return;
+  let h = TR.note ? `<span class="warn">${esc(TR.note)}</span> ` : '';
+  if (TR.scanTip) h += `<b>${esc(TR.scanTip)}</b> — click to open this scan. `;
+  if (TR.hover != null) h += `Point ${TR.hover}: ` + D.panels.map(p => (D.panels.length > 1 ? esc(p.bundle) + ': ' : '') + p.groups.map(g =>
+    `${esc(g.name)} ${fmtV(g.mean[TR.hover])} [${fmtV(g.lo[TR.hover])}, ${fmtV(g.hi[TR.hover])}] n = ${g.n[TR.hover]}`).join(' · ')).join(' | ');
+  else if (!TR.scanTip) h += `<span class="muted">${D.scans} scans. Point at the plot to read the values; group average [95 % interval] and the number of scans at that point.</span>`;
+  el.innerHTML = h;
+}
+
+function draw3D() {
+  const cv = $('#trGL'), D = TR.data; if (!cv || !D) return;
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, H);
+  const geo = D.geometry, main = geo.cores[D.bundle]; if (!main) { g.fillStyle = '#889'; g.font = '22px sans-serif'; g.fillText('no bundle course stored', 20, 40); return; }
+  const cy = Math.cos(TR.yaw * Math.PI / 180), sy = Math.sin(TR.yaw * Math.PI / 180), cp = Math.cos(TR.pitch * Math.PI / 180), sp = Math.sin(TR.pitch * Math.PI / 180);
+  // camera: yaw about the vertical (z) axis, then pitch; screen x = rotated x, screen y = -rotated z; depth = rotated y
+  const rot = ([x, y, z]) => { const x1 = cy * x - sy * y, y1 = sy * x + cy * y; return [x1, cp * y1 - sp * z, sp * y1 + cp * z]; };
+  const all = [...Object.values(geo.context || {}).flat(), ...Object.values(geo.cores).filter(Boolean).flat()];
+  const ctr = [0, 1, 2].map(i => all.reduce((a, p) => a + p[i], 0) / all.length);
+  const R = Math.max(...all.map(p => Math.hypot(p[0] - ctr[0], p[1] - ctr[1], p[2] - ctr[2]))) || 1;
+  const sc = 0.46 * Math.min(W, H) / R;
+  const P = p => { const r = rot([p[0] - ctr[0], p[1] - ctr[1], p[2] - ctr[2]]); return [W / 2 + r[0] * sc, H / 2 - r[2] * sc, r[1]]; };
+  g.lineCap = 'round';
+  Object.values(geo.context || {}).forEach(c => { g.strokeStyle = 'rgba(160,170,185,0.28)'; g.lineWidth = 2; g.beginPath(); c.forEach((p, i) => { const q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); });
+  const grp = (D.panels[0].groups[0] || {}).mean || [];
+  const fin = grp.filter(v => v != null); const vlo = Math.min(...fin), vhi = Math.max(...fin);
+  const drawCore = (c, vals, w, alpha) => { for (let j = 1; j < c.length; j++) { const a = P(c[j - 1]), b = P(c[j]); const v = vals[j];
+      g.strokeStyle = v == null ? `rgba(200,200,200,${alpha})` : viridis((v - vlo) / ((vhi - vlo) || 1)); g.globalAlpha = alpha; g.lineWidth = w;
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } g.globalAlpha = 1; };
+  if (geo.partner && geo.cores[geo.partner]) {
+    const pv = D.view === 'lr' && D.panels[1] ? ((D.panels[1].groups[0] || {}).mean || []) : [];
+    drawCore(geo.cores[geo.partner], pv.length ? pv : main.map(() => null), D.view === 'lr' ? 7 : 4, D.view === 'lr' ? 1 : 0.5);
+  }
+  drawCore(main, grp, 8, 1);
+  const s0 = P(main[0]); g.fillStyle = '#fff'; g.font = 'bold 20px sans-serif'; g.fillText('0', s0[0] + 8, s0[1] - 8);
+  const sN = P(main[main.length - 1]); g.fillText(String(main.length - 1), sN[0] + 8, sN[1] - 8);
+  if (TR.hover != null) [main].concat(D.view !== 'bundle' && geo.cores[geo.partner] ? [geo.cores[geo.partner]] : []).forEach(c => {
+    const q = P(c[Math.min(TR.hover, c.length - 1)]); g.beginPath(); g.arc(q[0], q[1], 11, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#000'; g.stroke(); });
+  // orientation triad
+  const o = [60, H - 60]; g.font = 'bold 18px sans-serif';
+  [[[30, 0, 0], 'R', '#e06666'], [[0, 30, 0], 'A', '#6fbf73'], [[0, 0, 30], 'S', '#6fa8dc']].forEach(([v, l, c]) => { const r = rot(v);
+    g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.moveTo(o[0], o[1]); g.lineTo(o[0] + r[0] * 1.3, o[1] - r[2] * 1.3); g.stroke(); g.fillStyle = c; g.fillText(l, o[0] + r[0] * 1.55 - 5, o[1] - r[2] * 1.55 + 6); });
+}
+
+async function saveTractFig(kind) {
+  const svg = $('#trSVG'); if (!svg) return;
+  const clone = svg.cloneNode(true);
+  clone.querySelectorAll('.trHit,.trCur').forEach(n => n.remove());
+  const txt = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+  const name = `tract_profile_${TR.bundle}_${TR.metric}${TR.view !== 'bundle' ? '_' + TR.view : ''}${TR.by ? '_by-' + TR.by : ''}`.replace(/[^A-Za-z0-9_.-]/g, '_');
+  const dl = (blob, fn) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  if (kind === 'svg') return dl(new Blob([txt], {type: 'image/svg+xml'}), name + '.svg');
+  const img = new Image(), w = +clone.getAttribute('width'), h = +clone.getAttribute('height'), k = 3;
+  img.onload = () => { const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.scale(k, k); g.drawImage(img, 0, 0); c.toBlob(b => dl(b, name + '.png'), 'image/png'); };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(txt);
+}
 
 // ------------------------------------------------------------------ export for analysis elsewhere
 let XO = null, XSAMPLE = 'analysis', XTIMER = null;

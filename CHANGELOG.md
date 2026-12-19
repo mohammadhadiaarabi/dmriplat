@@ -2,6 +2,17 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.29.0
+
+Tract profiles across the study: a **Tracts** tab and `dmri-tractometry cohort`.
+
+- One bundle and one measure for every scan: individual profiles, each group's average with a 95 % confidence band (group by any participant column; numeric columns such as age colour the curves), unreliable nodes left out.
+- Left and right side by side, and the left–right asymmetry index along the tract; the two sides' nodes matched from the bundles' courses.
+- Scans whose profile runs the other way round (oblique bundles) are detected from their bundle course and turned round, so node k is the same place in every scan.
+- The bundle's mean course in 3D, coloured by the measure and linked to the plot; point at a curve to see its scan, click to open it.
+- Save the figure (SVG for papers, PNG for slides) and the plotted averages and intervals (CSV); the same figure from the command line.
+- Descriptive only: tests are left to the statistics software (`dmri-export` → `tract_profiles.csv`).
+
 ## 0.28.0
 
 Export for analysis in other software: an **Export** tab and `dmri-export`. (The roadmap's statistics milestone becomes an export: group statistics are left to R, Python, SPSS, JASP, FSL or SPM.)

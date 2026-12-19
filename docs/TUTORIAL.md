@@ -284,7 +284,9 @@ lets you record a decision (accept, exclude, …) for each. Import a participant
 group, age, sex, …) there to see the groups side by side and export the analysis sample. The
 **Export** tab then writes everything for your statistics software into `dmriplat_workspace/export`:
 `tables/measures.csv` (one row per scan, open it in SPSS, JASP, R or Excel) and the maps in MNI
-space for voxel-wise analysis. Its README explains each file.
+space for voxel-wise analysis. Its README explains each file. The **Tracts** tab draws one bundle
+for the whole study (pick a bundle, a measure and *Group by* → group): each group's average
+profile along the tract with its 95 % band; save the figure for a talk or paper.
 
 ---
 

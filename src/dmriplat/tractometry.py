@@ -414,7 +414,24 @@ def main(argv=None) -> int:
     g = sub.add_parser("group", help="stack many subjects' profiles into one table")
     g.add_argument("dirs", nargs="+")
     g.add_argument("-o", "--out", required=True)
+    c = sub.add_parser("cohort", help="profiles of one bundle across a study workspace: figure and CSV "
+                                      "(without --bundle: list what is available)")
+    c.add_argument("workspace", help="dmriplat workspace folder (the GUI's)")
+    c.add_argument("--bundle", help="e.g. AF_left")
+    c.add_argument("--metric", default="FA")
+    c.add_argument("--source", help="profile run, e.g. tractseg_csd (default: the first one)")
+    c.add_argument("--by", help="participant column to group (or, numeric, colour) the scans by, e.g. group")
+    c.add_argument("--view", choices=["bundle", "lr", "asym"], default="bundle",
+                   help="bundle; lr: left and right side by side; asym: asymmetry index (L − R) / mean")
+    c.add_argument("--sample", choices=["analysis", "processed"], default="analysis")
+    c.add_argument("--all-nodes", action="store_true", help="keep nodes flagged unreliable (ok = 0)")
+    c.add_argument("--no-individual", action="store_true", help="group means and bands only")
+    c.add_argument("-o", "--out", help="figure file (.png, .svg, .pdf)")
+    c.add_argument("--csv", help="write the plotted group means and 95 %% intervals here")
     a = ap.parse_args(argv)
+    if a.cmd == "cohort":
+        from .tract_cohort import cohort_main
+        return cohort_main(a)
     if a.cmd == "group":
         print(group(a.dirs, a.out))
         return 0

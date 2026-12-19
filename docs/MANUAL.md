@@ -660,6 +660,41 @@ The QA report gets a page; the GUI's Bundles tab plots any bundles and metric. N
 very ends of a bundle can reach grey matter or CSF; many studies trim the first and last
 5–10 nodes before group statistics.
 
+### Tract profiles across the study (Tracts tab, `dmri-tractometry cohort`)
+
+The Tracts tab shows one bundle and one measure for every scan of the analysis sample (or every
+processed scan not excluded):
+
+* **Every scan's profile** (thin lines) and the **average of each group** (thick lines) with
+  its **95 % confidence band** (confidence interval of the mean at each node: t distribution,
+  n − 1 degrees of freedom). Group by any participant column; a numeric column with more than
+  six values (age, a score) colours the scans' curves instead and shows one overall average.
+* **Unreliable nodes** (`ok` = 0) are left out of each scan's curve unless asked; the number of
+  scans behind the average at each node is shown when pointing at the plot.
+* **Views**: the bundle; **left and right** side by side; the **asymmetry** index
+  (L − R) / ((L + R) / 2) per node and scan. Where the two sides' profiles run in opposite
+  directions (bundles running along the left–right axis go medial → lateral on one side and
+  lateral → medial on the other), the right side's nodes are reversed to match the left's
+  mirror image, decided from the bundles' mean courses.
+* **Direction check across scans**: each scan's profile direction follows its bundle's
+  dominant MNI axis; for a bundle running obliquely that can differ between scans. Each scan's
+  core is compared, forwards and reversed, with the mean course of the others, and a scan
+  running the other way is turned round (the figure says how many).
+* **3D**: the bundle's mean course (cores of all scans, in MNI), coloured by the first group's
+  average, with the other bundles in grey; pointing at the profile marks that node on the course.
+* Point at a curve to see its scan; click to open it. **Save** the figure as SVG (papers;
+  editable) or PNG (slides, 3× resolution) and the plotted averages and intervals as CSV.
+
+No statistical test is made: bands that are far apart over a stretch suggest a difference,
+overlapping bands do not show that there is none. Tests (with covariates and correction over
+nodes) belong in the statistics software, with `tables/tract_profiles.csv` from `dmri-export`.
+
+```bash
+dmri-tractometry cohort ~/dmriplat_workspace                                  # what is available
+dmri-tractometry cohort ~/dmriplat_workspace --bundle AF_left --metric FA --by group -o af_fa.png
+dmri-tractometry cohort ~/dmriplat_workspace --bundle CST_left --metric MD --view lr -o cst.svg --csv cst.csv
+```
+
 ## Markov tractography (`dmri-markov`, `--markov`, workflow module `markov`)
 
 Probabilistic tracking written as an absorbing Markov chain and solved exactly: bundle
@@ -1103,6 +1138,7 @@ dependencies. Tabs:
 | Connectome | matrix heat map (weights, counts, lengths, FA, MD), graph measures incl. split-half reliability, hubs |
 | Run | **Advice for this data** for the selected subject (what its acquisition supports and why) and *Apply recommended options* |
 | QA report | the interactive HTML report (the PDF for older runs) |
+| Tracts | one bundle across the study: every scan's profile, group averages with 95 % bands, left/right and asymmetry, mean course in 3D, figure export; see *Tract profiles across the study* |
 | Export | everything for analysis in other software: maps in MNI space and CSV tables; see *Export for analysis* |
 | Study | the whole cohort: counts (passed, need review, failed, not processed), scanners and protocols, participant data, measures across the cohort (click a dot to open that scan), review decisions, CSV export; see *Study workspace* |
 | Models | status and installation of TractSeg / AutoTrack / atlases / T1 template / Synb0 |

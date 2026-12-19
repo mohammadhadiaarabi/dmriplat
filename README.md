@@ -84,6 +84,10 @@ FSL, SPM): every map warped to MNI space through each scan's own T1, and CSV tab
 scan with all measures and the participant columns, tract profiles, region means, connectome
 matrices). On the command line: `dmri-export`.
 
+The **Tracts** tab shows a bundle across the whole study: every scan's profile along the tract,
+each group's average with a 95 % band, left vs right and asymmetry, the tract's course in 3D,
+and figures to save (SVG, PNG). On the command line: `dmri-tractometry cohort`.
+
 ## New to diffusion MRI? The guided mode
 
 You do not need to know the methods to build a pipeline. **Run pipeline → Guided** asks three
