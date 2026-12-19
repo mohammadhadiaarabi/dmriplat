@@ -6,7 +6,7 @@ Versions before 0.22 were distributed as macOS installers; the repository histor
 
 The assistant gets its own model.
 
-- Built in: IBM Granite 4 350M (Apache 2.0), fine-tuned only on dmriplat's tools (English), run with ONNX Runtime on the user's computer: `dmri-models install assistant` (0.46 GB; about 1 GB of memory and 1–3 s per answer on a laptop CPU). No model server and no internet.
+- Built in: IBM Granite 4 350M (Apache 2.0), fine-tuned only on dmriplat's tools (English), run with ONNX Runtime on the user's computer: `dmri-models install assistant` downloads it from the GitHub release (two checked pieces, 0.43 GB; 0.46 GB installed; about 1 GB of memory and 1–3 s per answer on a laptop CPU). No model server and no internet.
 - The model chooses what to do; dmriplat writes the answer from the result (numbers copied from the data, explanations from the glossary), so values and definitions cannot be misquoted. A made-up action is refused; each question is handled on its own.
 - Model servers are no longer used: Ollama, OpenAI-compatible servers and the settings panel are removed; the panel shows how to install the built-in model the first time.
 - `tools/assistant_finetune/export_onnx.py` packages a fine-tuned model (ONNX with key/value cache; 8-bit weights, 4-bit embedding: within one request in 60 of full precision, 4 × smaller). The training data are English only.

@@ -43,6 +43,10 @@ which favours the tuned model; real users' questions are the better test.
 The base model is Apache 2.0 (IBM Granite 4); keep any replacement under a licence that allows
 redistribution with dmriplat.
 
+To publish a new model: split `model.onnx` in two (`split -n 2`), zip each piece (the first with
+`tokenizer.json`, `config.json`, `README.txt`), attach both to a release, and update `RELEASE` and
+`ASSISTANT_FILES` (names and SHA-256) in `src/dmriplat/assistant_local.py`.
+
 The packaged model runs inside dmriplat with ONNX Runtime (`dmriplat.assistant_local`); no model
 server is needed. Quantization was checked on 60 held-out requests: full precision 56, 8-bit with
 4-bit embedding 55 (0.46 GB, 1.4 s per answer), 4-bit everywhere 28 (rejected).

@@ -704,7 +704,7 @@ map in the viewer, plot a tract profile across the study, and propose processing
 
 * **Its own model, on the user's computer.** IBM Granite 4 350M (Apache 2.0) fine-tuned only on
   dmriplat's tools, run with ONNX Runtime inside dmriplat: `dmri-models install assistant`
-  (about 0.46 GB; ~1 GB of memory, 1–3 s per answer on a laptop CPU). No model server, no
+  (downloaded from the dmriplat GitHub release and checked by SHA-256: about 0.43 GB; 0.46 GB installed; ~1 GB of memory, 1–3 s per answer on a laptop CPU). No model server, no
   internet.
 * **The model chooses, dmriplat answers.** The model is told the study (scan names, participant
   columns, bundles, maps) and decides which function to use with which arguments; the answer is

@@ -1,7 +1,7 @@
 """Built-in model for the dmriplat assistant: a small model fine-tuned on dmriplat's own tools
 (IBM Granite 4 350M, Apache 2.0), run with ONNX Runtime — no model server needed.
 
-Installed with ``dmri-models install assistant`` (about 0.45 GB; ~1 GB of memory while
+Installed with ``dmri-models install assistant`` (downloaded from the dmriplat release, about 0.43 GB; ~1 GB of memory while
 answering). The model was trained without the tool list in its prompt (it has learned the tools),
 so prompts are short and answers come in a few seconds on a laptop CPU.
 
@@ -20,7 +20,11 @@ import numpy as np
 _CACHE: dict = {}
 
 
-ASSISTANT_URL = None   # set when the model file is published; until then: dmri-models install assistant --from FOLDER|ZIP
+RELEASE = "https://github.com/mohammadhadiaarabi/dmriplat/releases/download/v0.31.0/"
+ASSISTANT_FILES = [   # the model in two pieces (GitHub release assets), with their SHA-256
+    ("dmriplat-assistant-1-part1.zip", "0264f7f214300691dfc26e1bee06d8b46419aef18a3e4c8f26d0f227a23636b2"),
+    ("dmriplat-assistant-1-part2.zip", "09d17f1f133a5f89af6c2a31b9fe0c5bc7f9280ab60079915b3fc14b92f5dea6"),
+]
 
 
 def model_dir() -> Path:
@@ -35,13 +39,7 @@ def install(source=None, dest=None) -> Path:
     import zipfile
     d = Path(dest) if dest else model_dir()
     if source is None:
-        if not ASSISTANT_URL:
-            raise RuntimeError("the assistant's model is not published yet: install it from a file with "
-                               "dmri-models install assistant --from dmriplat-assistant.zip")
-        import urllib.request
-        tmp = Path(tempfile.mkdtemp()) / "assistant.zip"
-        urllib.request.urlretrieve(ASSISTANT_URL, tmp)
-        source = tmp
+        source = download()
     src = Path(source).expanduser()
     with tempfile.TemporaryDirectory() as t:
         if src.is_file() and zipfile.is_zipfile(src):
@@ -66,6 +64,30 @@ def install(source=None, dest=None) -> Path:
             shutil.copy2(src / f, d / f)
     ensure_runtime()
     return d
+
+
+def download(folder=None) -> Path:
+    """Download the model's pieces from the dmriplat release, check them, unpack them together."""
+    import hashlib
+    import tempfile
+    import urllib.request
+    import zipfile
+    out = Path(folder) if folder else Path(tempfile.mkdtemp(prefix="dmriplat-assistant-"))
+    out.mkdir(parents=True, exist_ok=True)
+    for name, sha in ASSISTANT_FILES:
+        f = out / name
+        print(f"downloading {name} …", flush=True)
+        urllib.request.urlretrieve(RELEASE + name, f)
+        h = hashlib.sha256()
+        with open(f, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 20), b""):
+                h.update(block)
+        if h.hexdigest() != sha:
+            raise RuntimeError(f"{name}: checksum mismatch (download damaged?); try again")
+        with zipfile.ZipFile(f) as z:
+            z.extractall(out)
+        f.unlink()
+    return out
 
 
 def ensure_runtime() -> None:

@@ -141,8 +141,6 @@ def test_local_install_and_backend(ws, tmp_path, monkeypatch):
     for f in ("model.onnx", "tokenizer.json", "config.json"):
         (src / f).write_text("{}")
     assert not L.available() and not A.status(ws)["installed"]
-    with pytest.raises(RuntimeError):
-        L.install(None)                                     # not published yet: needs --from
     L.install(src)
     assert L.available() and A.status(ws)["installed"]
     seen = []
@@ -172,3 +170,29 @@ def test_install_joins_parts(tmp_path, monkeypatch):
         (src / f).write_text("{}")
     d = L.install(src, tmp_path / "out")
     assert (d / "model.onnx").read_bytes() == b"abcdef"
+
+
+def test_download_checks_and_unpacks(tmp_path, monkeypatch):
+    import hashlib
+    import urllib.request
+    import zipfile
+    import dmriplat.assistant_local as L
+    srv = tmp_path / "srv"
+    srv.mkdir()
+    files = []
+    for i, members in enumerate(({"model.onnx.part1": b"ab", "tokenizer.json": b"{}", "config.json": b"{}"},
+                                 {"model.onnx.part2": b"cd"})):
+        z = srv / f"p{i}.zip"
+        with zipfile.ZipFile(z, "w") as zz:
+            for k, v in members.items():
+                zz.writestr(k, v)
+        files.append((z.name, hashlib.sha256(z.read_bytes()).hexdigest()))
+    monkeypatch.setattr(L, "RELEASE", "")
+    monkeypatch.setattr(L, "ASSISTANT_FILES", files)
+    monkeypatch.setattr(urllib.request, "urlretrieve", lambda url, f: f.write_bytes((srv / url).read_bytes()))
+    monkeypatch.setattr(L, "ensure_runtime", lambda: None)
+    d = L.install(None, tmp_path / "out")
+    assert (d / "model.onnx").read_bytes() == b"abcd"
+    monkeypatch.setattr(L, "ASSISTANT_FILES", [(files[0][0], "0" * 64)])
+    with pytest.raises(RuntimeError):
+        L.download(tmp_path / "bad")
