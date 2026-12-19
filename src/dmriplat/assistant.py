@@ -89,6 +89,12 @@ def study_names(ws, rows=None) -> tuple:
                 bundles.update(b for b, _ in read_profiles_ok(_profile_file(f)))
             except (OSError, ValueError):
                 pass
+        for j in out.glob("TRACTSEG/*/tractseg.json"):          # bundles segmented, even without profiles
+            try:
+                bundles.update((json.loads(j.read_text(encoding="utf-8")).get("bundle_volumes_ml") or {}).keys())
+            except (OSError, ValueError):
+                pass
+        bundles.update(p.stem for p in out.glob("AUTOTRACK/*/*.tck"))
         if bundles and maps:
             break
     return bundles, maps

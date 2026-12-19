@@ -555,7 +555,8 @@ async function asAct(a) {
                 $$('#vBase option').find(x => x.textContent.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(want));
       if (o) { $('#vBase').value = o.value; $('#vBase').dispatchEvent(new Event('change')); return; }
       const ov = $$('#vOver option').find(x => x.value.startsWith('ts:'));
-      const fail = () => { AS.view.push({kind: 'err', text: `I couldn't find ${a.item} among ${a.scan}'s maps and bundles in the viewer.`}); asRender(); };
+      const fail = () => { const t = `I couldn't find ${a.item} among ${a.scan}'s maps and bundles in the viewer. Which one do you mean (for example FA, MD or AF_left)?`;
+        AS.view.push({kind: 'err', text: t}); AS.hist.push({role: 'assistant', content: t}); asRender(); };
       if (!ov) return fail();
       $('#vOver').value = ov.value; $('#vOver').dispatchEvent(new Event('change'));
       setTimeout(() => { const bo = $$('#vBundle option').find(x => x.value.toLowerCase().replace(/[^a-z0-9]/g, '') === want || x.textContent.toLowerCase().replace(/[^a-z0-9]/g, '') === want);

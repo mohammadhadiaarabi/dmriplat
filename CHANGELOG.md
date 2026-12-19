@@ -2,6 +2,10 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.31.2
+
+- Assistant: bundle names are also taken from TractSeg and AutoTrack results, not only from tract profiles, so “show left AF” opens AF_left and a bare “AF_LEFT” is understood in a scan without profiles. When the viewer cannot find what was asked, the assistant asks which map or bundle was meant, and the answer completes the request.
+
 ## 0.31.1
 
 Assistant fixes from the first use on a real workspace.

@@ -1,6 +1,7 @@
 """The assistant's tools and conversation loop (dmriplat.assistant), with a scripted model."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -243,3 +244,13 @@ def test_plain_run_request_becomes_a_proposal(ws, monkeypatch):
     _script(monkeypatch, [{"content": "Sure, I can do that.", "tool_calls": []}])
     r = A.chat(ws, [{"role": "user", "content": "please process sub-004"}])
     assert r["proposal"]["tool"] == "run_pipeline" and r["proposal"]["request"]["scans"] == ["sub-004"]
+
+
+def test_tractseg_bundles_are_known(ws):
+    out = ws.out_dir("sub-001")
+    d = Path(out) / "TRACTSEG" / "csd"
+    d.mkdir(parents=True)
+    (d / "tractseg.json").write_text(json.dumps({"bundle_volumes_ml": {"AF_left": 10.0, "AF_right": 9.0}}))
+    bundles, _ = A.study_names(ws)
+    assert {"AF_left", "AF_right"} <= bundles
+    assert A.resolve_bundle("AF", bundles, "show left AF") == ("ok", "AF_left")
