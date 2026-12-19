@@ -115,7 +115,7 @@ def _step(key, on, why_on="", why_off="", needed_by=None):
             "needed_by": needed_by or []}
 
 
-def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, preprocessed=False) -> dict:
+def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, preprocessed=False, reuse=False) -> dict:
     """Turn plain answers into run options plus an explained step list.
 
     goals: keys of GOALS; depth: quick | standard | thorough; advice: advisor.advise() output;
@@ -148,8 +148,9 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
     # preprocessing
     if preprocessed:
         for k in ("denoise", "degibbs_auto", "sdc", "eddy", "bias"):
-            S.append(_step(k, False, why_off="Your data was already preprocessed elsewhere: doing it twice would "
-                                              "damage the images."))
+            S.append(_step(k, False, why_off=("Already preprocessed in this workspace: the analysis reuses that "
+                                              "preprocessing." if reuse else "Your data was already preprocessed "
+                                              "elsewhere: doing it twice would damage the images.")))
     else:
         S.append(_step("denoise", True, "Always worth it on raw data."))
         S.append(_step("degibbs_auto", True, "On by default; switched off automatically when the scan used "

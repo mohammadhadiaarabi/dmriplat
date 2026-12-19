@@ -251,11 +251,19 @@ def workflow_args(s: dict, opt: dict, out: Path) -> list:
     path.write_text(dump_workflow({"name": wf.get("name", "workflow"), "description": wf.get("description", ""),
                                    "steps": [{"module": st["module"], "params": st.get("params", {})}
                                              for st in wf.get("steps", []) if st.get("enabled", True)]}), encoding="utf-8")
-    a = [sys.executable, "-u", "-m", "dmriplat.workflow.cli", "run", str(path), s["dwi"], "-o", str(out)]
-    for k, flag in (("reverse", "--reverse"), ("t1", "--t1"), ("bval", "--bval"), ("bvec", "--bvec"), ("json", "--json"),
-                    ("pe_dir", "--pe-dir"), ("readout_time", "--readout-time"), ("reverse_pe", "--reverse-pe"),
-                    ("fieldmap", "--fieldmap"), ("fieldmap_magnitude", "--fieldmap-magnitude"),
-                    ("freesurfer", "--freesurfer-dir")):
+    keys = (("reverse", "--reverse"), ("t1", "--t1"), ("bval", "--bval"), ("bvec", "--bvec"), ("json", "--json"),
+            ("pe_dir", "--pe-dir"), ("readout_time", "--readout-time"), ("reverse_pe", "--reverse-pe"),
+            ("fieldmap", "--fieldmap"), ("fieldmap_magnitude", "--fieldmap-magnitude"), ("freesurfer", "--freesurfer-dir"))
+    dwi = s["dwi"]
+    if opt.get("input") == "preprocessed" or opt.get("skip_preproc"):   # analysis only: the scan's own preprocessed series
+        from ..assistant import preprocessed_series
+        pre = preprocessed_series(out)
+        if pre is None:
+            raise ValueError("no preprocessed series in " + str(out))
+        dwi, bval, bvec = pre
+        s = {**{k: s[k] for k in ("t1", "freesurfer") if s.get(k)}, "bval": bval, "bvec": bvec}
+    a = [sys.executable, "-u", "-m", "dmriplat.workflow.cli", "run", str(path), dwi, "-o", str(out)]
+    for k, flag in keys:
         if s.get(k):
             a += [flag, str(s[k])]
     if opt.get("device") in ("cpu", "mps", "cuda", "torch-cpu"):
@@ -266,6 +274,9 @@ def workflow_args(s: dict, opt: dict, out: Path) -> list:
 
 
 def pipeline_args(s: dict, opt: dict, out: Path) -> list:
+    if opt.get("skip_preproc") and not opt.get("workflow"):     # analysis only, on the existing preprocessing
+        from ..workflow.presets import analysis_from_options
+        opt = {**opt, "workflow": analysis_from_options(opt), "input": "preprocessed"}
     if opt.get("workflow"):
         return workflow_args(s, opt, out)
     a = [sys.executable, "-u", "-m", "dmriplat.pipeline", s["dwi"], "-o", str(out)]
@@ -1172,7 +1183,7 @@ class Handler(BaseHTTPRequestHandler):
                         adv = {"scheme": "single-shell", "label": f"diffusion data (could not read: {exc})"}
                 return self._json(plan(body.get("goals", []), body.get("depth", "standard"), advice=adv,
                                        subject=subj, installed=models_status(),
-                                       preprocessed=bool(body.get("preprocessed"))))
+                                       preprocessed=bool(body.get("preprocessed") or body.get("skip")), reuse=bool(body.get("skip"))))
             if api == ["models", "install"]:
                 name = body.get("name")
                 args = [sys.executable, "-m", "dmriplat.synb0.models", "install", name]

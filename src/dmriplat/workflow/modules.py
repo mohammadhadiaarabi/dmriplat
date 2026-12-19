@@ -240,6 +240,7 @@ def m_finalize(ctx):
     final = ctx.out / "PREPROCESSED"
     final.mkdir(exist_ok=True)
     stem = _stem(ctx.art.get("source_dwi", ctx.art["dwi"]))
+    stem = stem[: -len("_preproc")] if stem.endswith("_preproc") else stem   # input already a *_preproc series
     cur = Path(ctx.art["dwi"])
     dst = final / f"{stem}_preproc.nii.gz"
     if cur.resolve() != dst.resolve():

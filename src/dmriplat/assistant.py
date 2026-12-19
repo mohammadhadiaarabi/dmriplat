@@ -303,8 +303,31 @@ EXTRA_TERMS = {
 
 
 # ----------------------------------------------------------------------------- proposals (need approval)
+MICRO_NAMES = {"dti": "DTI", "dki": "DKI", "fwdti": "free-water DTI", "noddi": "NODDI"}
+
+
+def analysis_only(args: dict) -> dict:
+    """Options for analysing scans that are already preprocessed (the GUI's "skip preprocessing"):
+    the requested steps, or by default microstructure, CSD, tracking, TractSeg and tract profiles."""
+    micro = [m for m in (args.get("micro") or []) if m in MICRO_NAMES] or ["dti", "dki", "fwdti", "noddi"]
+    rec = args.get("recon") if not isinstance(args.get("recon"), list) else (args["recon"] or [None])[0]
+    opts = {"skip_preproc": True, "device": "auto", **{"micro_" + m: True for m in micro}}
+    opts["gqi" if rec == "gqi" else "csd"] = True
+    opts.update(track=50000, tractseg=True, tractometry=True)
+    parts = ["tensor", "microstructure (" + ", ".join(MICRO_NAMES[m] for m in micro) + ")",
+             "GQI" if rec == "gqi" else "CSD fibre orientations", "whole-brain tractography", "TractSeg bundles", "tract profiles"]
+    return {"options": opts, "parts": parts}
+
+
 def describe_action(name: str, args: dict) -> dict:
     """What an action would do, in plain words, plus the exact request dmriplat will send."""
+    if name == "run_pipeline" and args.get("preprocessing") is False:
+        scans = args.get("scans") or []
+        a = analysis_only(args)
+        return {"title": "Analyse (no preprocessing)",
+                "text": f"Analyse {('every scan' if scans == ['all'] else ', '.join(scans))} from its existing preprocessed data, "
+                        "without preprocessing again: " + "; ".join(a["parts"]) + ".",
+                "request": {"scans": scans, "options": a["options"]}}
     if name == "run_pipeline":
         opts = {"denoise": True, "degibbs": "auto", "bias": True, "fix_gradients": True, "device": "cpu"}
         rec = args.get("recon") if not isinstance(args.get("recon"), list) else (args["recon"] or [None])[0]
@@ -338,6 +361,15 @@ def describe_action(name: str, args: dict) -> dict:
     raise ValueError(f"{name} is not an action")
 
 
+def preprocessed_series(out_dir):
+    """(dwi, bval, bvec) of a scan's preprocessed series, or None."""
+    for f in sorted(Path(out_dir).glob("PREPROCESSED/*_preproc.nii.gz")):
+        stem = str(f)[: -len(".nii.gz")]
+        if Path(stem + ".bval").exists() and Path(stem + ".bvec").exists():
+            return str(f), stem + ".bval", stem + ".bvec"
+    return None
+
+
 def execute_action(ws, name: str, request: dict) -> dict:
     """Carry out an approved action (the GUI calls this after the user clicked Approve)."""
     if name == "run_pipeline":
@@ -347,6 +379,10 @@ def execute_action(ws, name: str, request: dict) -> dict:
             scans = [r["scan"] for r in rows]
         found = [r["scan"] for r in (_find_scan(rows, s) for s in scans) if r]
         missing = [s for s in scans if _find_scan(rows, s) is None]
+        if (request.get("options") or {}).get("skip_preproc"):       # needs an earlier preprocessing
+            ok = [s for s in found if preprocessed_series(ws.out_dir(s))]
+            missing += [f"{s} (not preprocessed yet)" for s in found if s not in ok]
+            found = ok
         return {"queue": {"subjects": found, "options": request.get("options", {})}, "missing": missing}
     if name == "export_study":
         return {"export": request}
@@ -362,7 +398,7 @@ def _call_model(messages: list) -> dict:
     return chat_turn(messages)
 
 
-RUN_WORDS = re.compile(r"\b(run|process|preprocess|analy[sz]e|reprocess)\b", re.I)
+RUN_WORDS = re.compile(r"\b(run|process|preprocess|analy[sz]e|analysis|reprocess)\b", re.I)
 
 
 def repair(name: str, args: dict, question: str, ws) -> tuple:
@@ -372,8 +408,13 @@ def repair(name: str, args: dict, question: str, ws) -> tuple:
     args = dict(args or {})
     rows = _rows(ws)["rows"]
     named = [r["scan"] for r in rows if _norm(r["scan"]) in _norm(question)]
-    if name not in KNOWN and RUN_WORDS.search(question) and (named or re.search(r"\b(all|every)\b", question, re.I)):
-        return "run_pipeline", {"scans": named or ["all"]}
+    no_pre = re.search(r"\b(without|no|skip|skipping|not)\b[^.?!]{0,20}\bpre-?process|already pre-?processed|analysis only", question, re.I)
+    if no_pre and RUN_WORDS.search(question) and name not in ACT:     # "analyse it, it is already preprocessed"
+        name = "unknown"
+    if name not in KNOWN and (RUN_WORDS.search(question) or no_pre) and (named or re.search(r"\b(all|every)\b", question, re.I)):
+        name, args = "run_pipeline", {"scans": named or ["all"]}
+    if name == "run_pipeline" and no_pre:
+        args["preprocessing"] = False
     if name == "get_measure":
         m = str(args.get("measure", ""))
         bundles, maps = study_names(ws, rows)
@@ -481,7 +522,8 @@ def with_scan(question: str, rows, selected=None) -> str:
     q = _norm(question)
     if any(_norm(n) in q for n in names) or not names:
         return question
-    refers = re.search(r"\b(this|that|it|current|selected|the subject|the scan)\b", question, re.I)
+    refers = re.search(r"\b(this|that|it|current|selected|the subject|the scan)\b", question, re.I) or \
+        (re.search(r"pre-?process", question, re.I) and not re.search(r"\b(scans|subjects|all|every|study)\b", question, re.I))
     if selected and selected in names and refers:
         return f"{question} ({selected})"
     if len(names) == 1 and not re.search(r"\b(scans|subjects|all|every|study)\b", question, re.I):

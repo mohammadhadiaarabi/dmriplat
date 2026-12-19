@@ -43,3 +43,40 @@ def preset(name: str) -> dict:
     p = PRESETS[name]
     steps = [{"module": s["module"], "params": {k: v for k, v in s.items() if k != "module"}} for s in p["steps"]]
     return {"name": name, "description": p["description"], "steps": steps}
+
+
+def analysis_from_options(opt: dict) -> dict:
+    """The analysis steps of the GUI's guided options as a workflow without preprocessing, for a scan
+    that is already preprocessed ("skip preprocessing"): run on that scan's PREPROCESSED series."""
+    s = [{"module": "tensor"}]
+    models = [m for m in ("dti", "dki", "fwdti", "noddi") if opt.get("micro_" + m)]
+    if models:
+        s.append({"module": "micro", "models": models})
+    if opt.get("csd") or opt.get("connectome") or opt.get("markov") or opt.get("cerebellum"):
+        s.append({"module": "fod.msmt_csd"})
+    if opt.get("gqi"):
+        s.append({"module": "odf.gqi"})
+    if not (opt.get("csd") or opt.get("gqi")) and (opt.get("track") or opt.get("tractseg") or opt.get("autotrack")):
+        s.append({"module": "fod.msmt_csd"})
+    if opt.get("track"):
+        s.append({"module": "track.deterministic", "streamlines": int(opt["track"])})
+    if opt.get("tractseg") or opt.get("tractometry") and not opt.get("autotrack"):
+        s.append({"module": "bundles.tractseg"})
+    if opt.get("autotrack"):
+        s.append({"module": "bundles.autotrack", **({"tracts": opt["autotrack_tracts"]} if opt.get("autotrack_tracts") else {})})
+    if opt.get("tractometry"):
+        s.append({"module": "tractometry"})
+    if opt.get("markov"):
+        s.append({"module": "markov"})
+    if opt.get("connectome"):
+        c = {"module": "connectome.act"}
+        if opt.get("connectome_atlases"):
+            c["atlases"] = [a.strip() for a in str(opt["connectome_atlases"]).split(",") if a.strip()]
+        if opt.get("connectome_streamlines"):
+            c["streamlines"] = int(opt["connectome_streamlines"])
+        s.append(c)
+    if opt.get("cerebellum"):
+        s.append({"module": "cerebellum"})
+    s.append({"module": "qa.report"})
+    return {"name": "analysis-only", "description": "analysis of an existing preprocessing (no preprocessing steps)",
+            "steps": [{"module": x["module"], "params": {k: v for k, v in x.items() if k != "module"}} for x in s]}

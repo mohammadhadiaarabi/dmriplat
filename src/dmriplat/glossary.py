@@ -207,6 +207,10 @@ STEPS = {
     "connectome": "Structural connectome: probabilistic tracking constrained by the anatomy (ACT), weighted so streamline "
                   "counts match the fibre densities (SIFT2), counted between brain regions of an atlas.",
     "t1_guided": "Places functional atlases (e.g. Schaefer) on the subject's own anatomy segmented from the T1.",
+    "skip_preproc": "Skip preprocessing: run only the analysis steps you tick below (tensor, maps, fibres, tracts, "
+                    "connectome) on the preprocessed data this workspace already has for the scan (its PREPROCESSED "
+                    "folder), without denoising and correcting it again. The preprocessing records (motion, outliers) "
+                    "are kept. A scan never preprocessed here fails with a message: process it once first.",
     "fix_gradients": "Gradient table check: if tracking shows that the b-vectors have a flipped or swapped axis "
                      "(a common conversion error), apply the correction automatically instead of only reporting it.",
     "use_gpu": "Runs the heaviest computations on the graphics card (Apple Metal or NVIDIA) when one is available. "

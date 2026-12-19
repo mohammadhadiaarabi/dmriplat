@@ -757,7 +757,7 @@ async function delSubject() { if (!confirm('Remove ' + SEL + ' from the workspac
 
 // ------------------------------------------------------------------ run
 const OPTS = [
-  ['Preprocessing', [['denoise', 'MP-PCA denoising', true], ['degibbs_auto', 'Gibbs ringing removal (auto: off if partial Fourier)', true],
+  ['Preprocessing', [['skip_preproc', 'Skip preprocessing: analyse the preprocessed data already in this workspace', false], ['denoise', 'MP-PCA denoising', true], ['degibbs_auto', 'Gibbs ringing removal (auto: off if partial Fourier)', true],
     ['bias', 'Bias-field correction (N4)', true], ['fix_gradients', 'Fix gradient table if a flip/swap is detected', false],
     ['use_gpu', 'Use the GPU when available (Apple Metal / NVIDIA)', true]]],
   ['Microstructure', [['micro_dti', 'DTI (FA, MD, AD, RD)', true], ['micro_dki', 'DKI — kurtosis (multi-shell)', true],
@@ -779,7 +779,7 @@ async function guidedHTML() {
     <div class="goals">${Object.entries(G).map(([k, g]) => `<label class="goal"><input type="checkbox" class="gg" value="${k}" ${k === 'quality' ? 'checked disabled' : GUIDE.goals.includes(k) ? 'checked' : ''}>
       <span><b>${esc(g.title)}</b>${esc(g.text)}<div class="ex">e.g. “${esc(g.example)}”</div></span></label>`).join('')}</div></div>
   <div class="card"><h3>2 · How much time?</h3><div class="goals">${Object.entries(D).map(([k, d]) => `<label class="goal"><input type="radio" name="gdepth" value="${k}" ${GUIDE.depth === k ? 'checked' : ''}><span><b>${esc(d.title)}</b>${esc(d.text)}</span></label>`).join('')}</div></div>
-  <div class="card"><h3>3 · Your data</h3><label class="goal" style="max-width:720px"><input type="checkbox" id="gpre" ${GUIDE.preprocessed ? 'checked' : ''}><span><b>My data was already preprocessed elsewhere</b>Denoised and corrected for motion and distortion, for example data from the HCP or a data hub. <span class="muted">Not sure? Leave it unticked: raw scanner data needs preprocessing.</span></span></label>
+  <div class="card"><h3>3 · Your data</h3><label class="goal" style="max-width:720px"><input type="checkbox" id="gpre" ${GUIDE.preprocessed ? 'checked' : ''}><span><b>My data was already preprocessed elsewhere</b>Denoised and corrected for motion and distortion, for example data from the HCP or a data hub. <span class="muted">Not sure? Leave it unticked: raw scanner data needs preprocessing.</span></span></label><label class="goal" style="max-width:720px"><input type="checkbox" id="gskip" ${GUIDE.skip ? 'checked' : ''}><span><b>Already preprocessed here: don't preprocess again</b>The selected scans were processed before in this workspace; run only the analysis on that preprocessed data. <span class="muted">A scan never processed here will fail with a message.</span></span></label>
     <p class="muted" style="font-size:12px;margin:8px 0 0">dmriplat also reads the subject's files itself (b-values, T1, distortion scans) and only plans what the data can support.</p></div>
   <div class="card"><h3>Your pipeline</h3><div id="gPlan" class="muted">Tick a subject at the top to plan its pipeline.</div></div>`;
 }
@@ -788,6 +788,7 @@ async function updateGuide() {
   GUIDE.goals = $$('.gg:checked').map(x => x.value).filter(v => v !== 'quality');
   GUIDE.depth = ($$('input[name=gdepth]:checked')[0] || {}).value || 'standard';
   GUIDE.preprocessed = !!$('#gpre')?.checked;
+  GUIDE.skip = !!$('#gskip')?.checked;
   const ids = $$('.rs:checked').map(x => x.value);
   if (!ids.length) { el.innerHTML = 'Tick a subject in the Subjects box at the top of this tab.'; GUIDE_PLAN = null; return; }
   el.textContent = 'Planning…';
@@ -919,7 +920,7 @@ async function renderRun() {
   showAdvice();
   if (RUNMODE === 'guided') {
     $('#runBody').innerHTML = await guidedHTML();
-    $$('#runBody .gg, #runBody input[name=gdepth], #gpre').forEach(i => i.onchange = updateGuide);
+    $$('#runBody .gg, #runBody input[name=gdepth], #gpre, #gskip').forEach(i => i.onchange = updateGuide);
     $('#runBtn').textContent = 'Queue this pipeline';
     updateGuide();
   } else if (RUNMODE === 'workflow') {
@@ -938,6 +939,8 @@ async function renderRun() {
     <label>AutoTrack bundles <input type="text" id="o_att" placeholder="default set" style="width:220px"></label>
   </div></div>`;
   }
+  {const skipBox = $('#o_skip_preproc'), pre = ['denoise', 'degibbs_auto', 'bias', 'fix_gradients'];
+    if (skipBox) { const sync = () => pre.forEach(k => { const c = $('#o_' + k); if (c) c.disabled = skipBox.checked; }); skipBox.onchange = sync; sync(); }}
   if (RUNMODE === 'simple' && PENDING_CHECKS) {   // coming from "Adjust these options by hand"
     for (const [k, v] of Object.entries(PENDING_CHECKS)) { const c = $('#o_' + k); if (c) c.checked = v; }
     if (GUIDE_PLAN) { const o = GUIDE_PLAN.options; if (o.track) $('#o_track').value = o.track; if (o.connectome_atlases) $('#o_atl').value = o.connectome_atlases;
@@ -951,13 +954,13 @@ async function renderRun() {
     let options;
     if (RUNMODE === 'guided') {
       if (!GUIDE_PLAN) { $('#runMsg').textContent = 'The pipeline is still being planned…'; return; }
-      options = GUIDE_PLAN.options;
+      options = GUIDE.skip ? {...GUIDE_PLAN.options, skip_preproc: true} : GUIDE_PLAN.options;
     } else if (RUNMODE === 'workflow') {
       readWorkflowForm();
       options = {workflow: WF, device: $('#o_use_gpu')?.checked ? 'auto' : 'cpu'};
     } else {
       const c = k => $('#o_' + k)?.checked;
-      options = {denoise: c('denoise'), degibbs: c('degibbs_auto') ? 'auto' : 'off', bias: c('bias'), fix_gradients: c('fix_gradients'),
+      options = {skip_preproc: c('skip_preproc'), denoise: c('denoise'), degibbs: c('degibbs_auto') ? 'auto' : 'off', bias: c('bias'), fix_gradients: c('fix_gradients'),
       device: c('use_gpu') ? 'auto' : 'cpu',
       csd: c('csd') || c('connectome') || c('markov') || c('cerebellum'), gqi: c('gqi'), track: c('track_on') ? +$('#o_track').value : 0, tractseg: c('tractseg'),
       autotrack: c('autotrack'), tractometry: c('tractometry'), markov: c('markov'), markov_connectome: c('markov_connectome'), autotrack_tracts: $('#o_att').value, connectome: c('connectome'), surface_cortex: c('surface_cortex'), t1_guided: c('t1_guided'), cerebellum: c('cerebellum'),

@@ -330,5 +330,19 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
                "preprocessed": str(ctx.art.get("preprocessed", "")), "modules": [m.name for m, _ in steps]}
     if ctx.objects.get("qa_report"):
         summary["qa_report"] = str(ctx.objects["qa_report"])
+    pj = out / "pipeline.json"
+    if pj.exists() and not any(m.stage == "pre" for m, _ in steps):
+        # analysis on an earlier preprocessing in this folder: keep that run's preprocessing records
+        # (eddy motion report, timings), so QC tables still show them
+        try:
+            prev = json.loads(pj.read_text(encoding="utf-8"))
+            for k, v in (prev.get("steps") or {}).items():
+                if k in ("import", "slice_intensity", "denoise", "degibbs", "sdc", "eddy", "bias", "gradients"):
+                    summary["steps"].setdefault(k, v)
+            for k, v in (prev.get("timings_s") or {}).items():
+                summary["timings_s"].setdefault(k, v)
+            summary["preprocessing_from"] = prev.get("input")
+        except Exception:
+            pass
     (out / "pipeline.json").write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
     return summary

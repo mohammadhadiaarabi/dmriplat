@@ -254,3 +254,36 @@ def test_tractseg_bundles_are_known(ws):
     bundles, _ = A.study_names(ws)
     assert {"AF_left", "AF_right"} <= bundles
     assert A.resolve_bundle("AF", bundles, "show left AF") == ("ok", "AF_left")
+
+
+def test_analysis_without_preprocessing(ws, monkeypatch, tmp_path):
+    n, a = A.repair("run_pipeline", {"scans": ["sub-001"]}, "run analysis for this subject without preprocessing (sub-001)", ws)
+    assert a["preprocessing"] is False
+    n, a = A.repair("pre_free", {}, "no preprocessing (sub-002)", ws)
+    assert n == "run_pipeline" and a == {"scans": ["sub-002"], "preprocessing": False}
+    p = A.describe_action("run_pipeline", {"scans": ["sub-001"], "preprocessing": False})
+    from dmriplat.workflow.presets import analysis_from_options
+    mods = [s["module"] for s in analysis_from_options(p["request"]["options"])["steps"]]
+    assert p["request"]["options"]["skip_preproc"] and "eddy" not in mods and mods[0] == "tensor" and "tractometry" in mods
+    assert "without preprocessing" in p["text"]
+    # only scans with a preprocessed series are queued
+    pre = Path(ws.out_dir("sub-001")) / "PREPROCESSED"
+    pre.mkdir(parents=True)
+    for ext in (".nii.gz", ".bval", ".bvec"):
+        (pre / f"x_dwi_preproc{ext}").write_text("0")
+    plan = A.execute_action(ws, "run_pipeline", {"scans": ["sub-001", "sub-005"], "options": p["request"]["options"]})
+    assert plan["queue"]["subjects"] == ["sub-001"] and plan["missing"] == ["sub-005 (not preprocessed yet)"]
+    from dmriplat.gui.server import pipeline_args
+    args = pipeline_args({"dwi": "raw.nii.gz", "reverse": "pa.nii.gz", "t1": "t1.nii.gz"}, p["request"]["options"], Path(ws.out_dir("sub-001")))
+    assert str(pre / "x_dwi_preproc.nii.gz") in args and "pa.nii.gz" not in args and "t1.nii.gz" in args
+    assert args[args.index("--bval") + 1].endswith("x_dwi_preproc.bval")
+    from dmriplat.workflow import plan as wplan, load_workflow
+    steps = [s["module"] if isinstance(s, dict) else getattr(s[0], "name", s) for s in wplan(load_workflow(Path(ws.out_dir("sub-001")) / "workflow_request.toml"),
+                                                    {"dwi": "x", "bval": "x", "bvec": "x", "t1": "t1"})]
+    assert not any(str(s).startswith(("eddy", "denoise", "gibbs", "distortion", "bias")) for s in steps)
+
+
+def test_no_preprocessing_alone_uses_selected_scan():
+    rows = [{"scan": "sub-001"}, {"scan": "sub-002"}]
+    assert A.with_scan("no preprocessing", rows, "sub-002") == "no preprocessing (sub-002)"
+    assert A.with_scan("no preprocessing for all scans", rows, "sub-002") == "no preprocessing for all scans"

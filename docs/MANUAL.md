@@ -1459,6 +1459,21 @@ as is (with its `.bval`/`.bvec`), and only the models, tractography, bundles and
 dmri-workflow run already-preprocessed sub-01_dwi_preproc.nii.gz -o out/sub-01
 ```
 
+### Analysis again without preprocessing again (skip preprocessing)
+
+A scan that was processed once can be analysed again, with other or more analysis steps,
+without repeating the preprocessing. In the GUI's Run tab tick **Skip preprocessing** (simple
+options) or **Already preprocessed here** (guided mode), then choose the analysis steps; the
+assistant does the same for “run the analysis without preprocessing”. The job runs only the
+analysis modules on the scan's own `PREPROCESSED/*_preproc.nii.gz` (with its `.bval`/`.bvec`),
+writes into the same output folder, and keeps the earlier preprocessing records (motion,
+outliers) in `pipeline.json`, so the QC tables still show them. A scan without a
+`PREPROCESSED` folder fails with a message: process it once first. From the command line:
+
+```bash
+dmri-workflow run already-preprocessed out/sub-01/PREPROCESSED/sub-01_dwi_preproc.nii.gz -o out/sub-01
+```
+
 ## Faster T1 registration (optional, Greedy)
 
 When `picsl_greedy` is installed (the installer adds it; or `dmri-models install greedy`), the

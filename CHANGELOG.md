@@ -2,6 +2,12 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.31.3
+
+- Preprocessing is now optional for a scan that was already processed: **Skip preprocessing** in the Run tab's simple options, and **Already preprocessed here** in guided mode, run only the chosen analysis steps on the scan's existing `PREPROCESSED` data, in the same output folder. The earlier preprocessing records (motion, outliers) stay in `pipeline.json`, so the QC tables keep them. A scan never preprocessed fails with a clear message.
+- Assistant: “run the analysis without preprocessing” (or “no preprocessing”, “skip preprocessing”, “already preprocessed”) proposes the analysis only — tensor, microstructure, CSD, tractography, TractSeg and tract profiles — and the approval card says that preprocessing is not repeated. Before, it always proposed a full run starting with preprocessing.
+- Workflows: an input that is itself a `*_preproc` series no longer gets a doubled `_preproc_preproc` name.
+
 ## 0.31.2
 
 - Assistant: bundle names are also taken from TractSeg and AutoTrack results, not only from tract profiles, so “show left AF” opens AF_left and a bare “AF_LEFT” is understood in a scan without profiles. When the viewer cannot find what was asked, the assistant asks which map or bundle was meant, and the answer completes the request.
