@@ -288,6 +288,9 @@ space for voxel-wise analysis. Its README explains each file. The **Tracts** tab
 for the whole study (pick a bundle, a measure and *Group by* → group): each group's average
 profile along the tract with its 95 % band; save the figure for a talk or paper.
 
+Stuck? The **Ask** button (bottom right) answers questions about your study and explains terms.
+The first time, it shows how to install Ollama and the recommended model (once, about 5 GB).
+
 ---
 
 ## 10. When something goes wrong

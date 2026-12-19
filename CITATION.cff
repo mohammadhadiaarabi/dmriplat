@@ -4,8 +4,8 @@ title: "dmriplat: a diffusion MRI platform from raw scans to tracts and connecto
 type: software
 authors:
   - name: "The dmriplat authors"
-version: 0.29.0
-date-released: 2026-12-18
+version: 0.30.0
+date-released: 2026-12-19
 repository-code: "https://github.com/mohammadhadiaarabi/dmriplat"
 license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
 keywords:

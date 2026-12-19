@@ -768,6 +768,9 @@ class Handler(BaseHTTPRequestHandler):
             if api == ["fetch"]:
                 f = self.ws.root / "fetch_status.json"
                 return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
+            if api == ["assistant", "status"]:  # model server reachable? models? recommendation
+                from ..assistant import status as assistant_status
+                return self._json(assistant_status(self.ws))
             if api == ["export"]:  # progress of the running export, or the last one
                 f = self.ws.root / "export_status.json"
                 return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
@@ -1049,6 +1052,38 @@ class Handler(BaseHTTPRequestHandler):
                                                    body.get("note", ""), body.get("reviewer", "")))
                 except KeyError:
                     return self._err(404, "no such scan")
+            if api == ["assistant", "settings"]:
+                from ..assistant import save_settings
+                try:
+                    return self._json(save_settings(self.ws, body))
+                except ValueError as exc:
+                    return self._err(400, str(exc))
+            if api == ["assistant", "chat"]:
+                from ..assistant import chat
+                try:
+                    return self._json(chat(self.ws, body.get("history") or []))
+                except Exception as exc:  # model server down, bad answer: shown in the chat
+                    return self._err(502, f"the assistant's model did not answer: {exc}")
+            if api == ["assistant", "approve"]:   # the user clicked Approve on a proposed action
+                from ..assistant import execute_action
+                try:
+                    plan = execute_action(self.ws, body.get("tool", ""), body.get("request") or {})
+                except ValueError as exc:
+                    return self._err(400, str(exc))
+                if "queue" in plan:
+                    created = []
+                    for sid in plan["queue"]["subjects"]:
+                        jid = uuid.uuid4().hex[:10]
+                        job = {"id": jid, "subject": sid, "options": plan["queue"]["options"], "status": "queued",
+                               "created": time.time(), "by": "assistant (approved)"}
+                        self.ws.update(lambda d: d["jobs"].__setitem__(jid, job))
+                        created.append(sid)
+                    return self._json({"queued": created, "missing": plan.get("missing", [])})
+                st = self.ws.root / "export_status.json"
+                if st.exists() and json.loads(st.read_text(encoding="utf-8")).get("running"):
+                    return self._err(409, "an export is already running")
+                run_export(self.ws, plan["export"], st)
+                return self._json({"export_started": True, "folder": str(self.ws.root / "export")})
             if api == ["export"]:
                 st = self.ws.root / "export_status.json"
                 if st.exists() and json.loads(st.read_text(encoding="utf-8")).get("running"):

@@ -695,6 +695,33 @@ dmri-tractometry cohort ~/dmriplat_workspace --bundle AF_left --metric FA --by g
 dmri-tractometry cohort ~/dmriplat_workspace --bundle CST_left --metric MD --view lr -o cst.svg --csv cst.csv
 ```
 
+## The assistant (Ask button)
+
+A chat panel, on every tab, that answers questions about the study in plain English and uses dmriplat's own functions: list scans by status, read a scan's quality
+summary, look up a measure (with the study's mean and SD for comparison), explain a term from
+dmriplat's glossary, open a map in the viewer, plot a tract profile across the study, and propose
+processing or an export.
+
+* **Runs on the user's computer.** dmriplat ships no model; it talks to a local model server:
+  [Ollama](https://ollama.com) (default, `http://127.0.0.1:11434`) or any OpenAI-compatible
+  server (LM Studio, llama.cpp, vLLM), on the same computer or a lab server (⚙ settings).
+  Recommended: **Gemma 4 E2B** (`ollama pull gemma4:e2b`, Apache 2.0, 4.6 GB; about 5.4 GB of
+  memory while answering) on 8–16 GB computers; `gemma4:e4b` with 16 GB or more.
+* **Grounded.** The model is told the study (scan names, participant columns, bundles, maps) and
+  sees only tool results: numbers come from the data, explanations from the glossary. Each tool
+  it used is shown under the answer ("looked up FA of sub-003 in AF_left").
+* **Nothing runs without approval.** Reading and explaining happen at once; processing and
+  exporting appear as a card with the exact request, and run only after **Approve**. The model
+  has no access to files, a shell or the network.
+* Answers can be wrong (small models make mistakes); check important numbers in the tables.
+
+Model choice was tested on 16 typical requests, on an 8 GB computer without a GPU (correct tool
+and arguments, use of tool results, refusing what no tool can do): Gemma 4 E2B 15.5/16 (3.6 s per
+answer), Qwen3.5 4B 15 (25 s), Qwen3.5 2B 13.5, Granite 4.2 3B 8, models of 0.3–0.8 B 3–9.
+A 350 M model fine-tuned only on dmriplat's tools reached 16/16 and 94 % on 293 held-out requests
+(Gemma 4 E2B: 69 %); the scripts to generate the training data, fine-tune and test are in
+`tools/assistant_finetune/` (retrain whenever the tools change).
+
 ## Markov tractography (`dmri-markov`, `--markov`, workflow module `markov`)
 
 Probabilistic tracking written as an absorbing Markov chain and solved exactly: bundle
@@ -1138,6 +1165,7 @@ dependencies. Tabs:
 | Connectome | matrix heat map (weights, counts, lengths, FA, MD), graph measures incl. split-half reliability, hubs |
 | Run | **Advice for this data** for the selected subject (what its acquisition supports and why) and *Apply recommended options* |
 | QA report | the interactive HTML report (the PDF for older runs) |
+| Ask (button, every tab) | the assistant: questions about the study in plain words, using dmriplat's functions; actions only after approval; see *The assistant* |
 | Tracts | one bundle across the study: every scan's profile, group averages with 95 % bands, left/right and asymmetry, mean course in 3D, figure export; see *Tract profiles across the study* |
 | Export | everything for analysis in other software: maps in MNI space and CSV tables; see *Export for analysis* |
 | Study | the whole cohort: counts (passed, need review, failed, not processed), scanners and protocols, participant data, measures across the cohort (click a dot to open that scan), review decisions, CSV export; see *Study workspace* |

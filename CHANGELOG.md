@@ -2,6 +2,15 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.30.0
+
+An assistant: the **Ask** button.
+
+- A chat on every tab that answers questions about the study in plain English with dmriplat's own functions: scans by status, a scan's quality summary, a measure with the study's mean and SD, terms from the glossary, a map in the viewer, a tract profile across the study.
+- Processing and exports are only proposed: a card shows the exact request, and nothing runs before the user clicks Approve. The model sees only tool results — no files, shell or network.
+- Runs on the user's computer with a local model server (Ollama, or any OpenAI-compatible server, also on a lab machine); first-time setup is explained in the panel. Recommended model: Gemma 4 E2B (Apache 2.0), chosen by testing models from 0.3 to 4 B parameters on typical requests on an 8 GB computer.
+- `tools/assistant_finetune/`: generate training requests, fine-tune a small model on dmriplat's tools, and test it (a 350 M model reached 16/16 on the benchmark and 94 % on held-out requests).
+
 ## 0.29.0
 
 Tract profiles across the study: a **Tracts** tab and `dmri-tractometry cohort`.

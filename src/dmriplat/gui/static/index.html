@@ -5,6 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dmriplat</title>
 <style>
+#asBtn{position:fixed;right:18px;bottom:18px;z-index:50;background:var(--accent);color:#fff;border:0;border-radius:22px;padding:10px 16px;font-size:14px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#asPanel{position:fixed;right:18px;bottom:18px;z-index:51;width:400px;height:min(620px,80vh);background:var(--panel);border:1px solid var(--line);border-radius:12px;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.asHead{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.asDot{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
+#asBody{flex:1;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.asMsg{padding:7px 10px;border-radius:10px;font-size:13px;max-width:88%;line-height:1.45}
+.asU{align-self:flex-end;background:var(--accent);color:#fff}.asA{align-self:flex-start;background:var(--panel2)}
+.asStep{font-size:11.5px;color:var(--muted);margin-left:4px}
+.asCard{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+.asEx{text-align:left;font-size:12.5px;margin:2px 0}
+.asFoot{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--line)}.asFoot textarea{flex:1;resize:none;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px;font:inherit;font-size:13px}
+
 :root{--bg:#0f1218;--panel:#161b23;--panel2:#1c2330;--line:#2a3342;--text:#e6eaf0;--muted:#8d98a8;--accent:#4f9cf7;--ok:#3fbf7f;--warn:#e0a83e;--bad:#e5606a}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;display:flex;flex-direction:column}
@@ -462,6 +474,135 @@ async function saveTractFig(kind) {
   const img = new Image(), w = +clone.getAttribute('width'), h = +clone.getAttribute('height'), k = 3;
   img.onload = () => { const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.scale(k, k); g.drawImage(img, 0, 0); c.toBlob(b => dl(b, name + '.png'), 'image/png'); };
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(txt);
+}
+
+// ------------------------------------------------------------------ assistant (local language model, dmriplat tools)
+let AS = {hist: [], view: [], st: null, busy: false};
+const AS_EX = ['Which scans need review?', 'What does FA mean?', 'Plot FA along the left arcuate by group', 'Why does the first scan need review?'];
+async function asStatus() {
+  try { AS.st = await api('/api/assistant/status'); } catch (e) { AS.st = {reachable: false, error: e.message, settings: {}}; }
+  const s = AS.st, ok = s.reachable && s.model_installed;
+  $('#asDot').style.background = ok ? 'var(--ok)' : s.reachable ? 'var(--warn)' : 'var(--bad)';
+  $('#asDot').title = ok ? 'model ready' : s.reachable ? 'model not installed' : 'model server not running';
+  $('#asModel').textContent = s.settings?.model || '';
+  return ok;
+}
+function asSetup() {
+  const s = AS.st || {}, r = s.recommended || {model: 'gemma4:e2b', download_gb: 4.6, why: ''};
+  const model = s.settings?.model || r.model;
+  return `<div class="asCard"><b>Set up the assistant (once)</b>
+    <p style="margin:6px 0">The assistant uses a language model that runs on your computer, through the free program <b>Ollama</b>. No data leaves your computer.</p>
+    <ol style="margin:4px 0;padding-left:18px;line-height:1.7">
+      <li>Install Ollama from <code>ollama.com</code> and start it.</li>
+      <li>Download the model: in a terminal, <code>ollama pull ${esc(model)}</code>${s.settings?.model === r.model || !s.settings?.model ? ` (${r.download_gb} GB; ${esc(r.why)})` : ''}.</li>
+      <li><button class="b" id="asRetry">Check again</button></li></ol>
+    <p class="muted" style="font-size:11.5px;margin:4px 0 0">${s.reachable ? `Ollama is running, but <code>${esc(model)}</code> is not installed${s.models?.length ? ' (installed: ' + s.models.map(esc).join(', ') + ')' : ''}.` : `No model server at <code>${esc(s.settings?.url || '')}</code>${s.memory_gb ? ` · this computer: ${s.memory_gb} GB of memory` : ''}.`}
+      A lab server or another model: ⚙.</p></div>`;
+}
+function asRender() {
+  const b = $('#asBody'); if (!b) return;
+  let h = '';
+  if (!AS.view.length) h += `<div class="muted" style="font-size:12.5px;margin:6px 2px">Ask about your study in plain English. Examples:</div>` +
+    AS_EX.map(q => `<button class="b asEx">${esc(q)}</button>`).join('');
+  AS.view.forEach((m, i) => {
+    if (m.kind === 'user') h += `<div class="asMsg asU">${esc(m.text)}</div>`;
+    else if (m.kind === 'bot') h += `<div class="asMsg asA">${esc(m.text).replace(/\n/g, '<br>')}</div>`;
+    else if (m.kind === 'step') h += `<div class="asStep">↳ ${esc(m.text)}</div>`;
+    else if (m.kind === 'err') h += `<div class="asMsg asA bad">${esc(m.text)}</div>`;
+    else if (m.kind === 'setup') h += asSetup();
+    else if (m.kind === 'prop') h += `<div class="asCard"><b>${esc(m.p.title)}</b><p style="margin:6px 0">${esc(m.p.text)}</p>
+      <details><summary class="muted" style="font-size:11.5px">exact request</summary><pre style="font-size:11px;white-space:pre-wrap;margin:4px 0">${esc(JSON.stringify(m.p.request, null, 1))}</pre></details>
+      ${m.done ? `<div class="${m.done === 'approved' ? 'ok' : 'muted'}" style="font-size:12.5px">${esc(m.result || m.done)}</div>`
+        : `<div class="row" style="gap:6px;margin-top:6px"><button class="b primary" data-asok="${i}">Approve</button><button class="b" data-asno="${i}">Cancel</button></div>`}</div>`;
+  });
+  if (AS.busy) h += `<div class="asStep">thinking…</div>`;
+  b.innerHTML = h; b.scrollTop = b.scrollHeight;
+  $$('.asEx').forEach(x => x.onclick = () => { $('#asIn').value = x.textContent; asSend(); });
+  if ($('#asRetry')) $('#asRetry').onclick = async () => { if (await asStatus()) { AS.view = AS.view.filter(v => v.kind !== 'setup'); } asRender(); };
+  $$('[data-asok]').forEach(x => x.onclick = () => asDecide(+x.dataset.asok, true));
+  $$('[data-asno]').forEach(x => x.onclick = () => asDecide(+x.dataset.asno, false));
+}
+const asStepText = (name, a) => ({list_scans: `listed scans (${a.status || 'all'})`, get_scan_summary: `read the quality summary of ${a.scan}`,
+  get_measure: `looked up ${a.measure} of ${a.scan}${a.bundle ? ' in ' + a.bundle : ''}`, explain_term: `looked up “${a.term}” in the glossary`,
+  open_viewer: `opened ${a.item} of ${a.scan} in the viewer`, plot_tract_profile: `plotted ${a.metric} along ${a.bundle}${a.group_by ? ' by ' + a.group_by : ''}`})[name] || name;
+async function asSend() {
+  const q = $('#asIn').value.trim(); if (!q || AS.busy) return;
+  $('#asIn').value = '';
+  AS.view.push({kind: 'user', text: q});
+  if (!(AS.st && AS.st.reachable && AS.st.model_installed) && !(await asStatus())) { AS.view.push({kind: 'setup'}); asRender(); return; }
+  AS.hist.push({role: 'user', content: q});
+  await asTurn();
+}
+async function asTurn() {
+  AS.busy = true; asRender();
+  try {
+    const r = await post('/api/assistant/chat', {history: AS.hist});
+    for (const m of r.messages) {
+      AS.hist.push(m);
+      if (m.role === 'assistant' && m.tool_calls) { const c = m.tool_calls[0].function; if (!['run_pipeline', 'export_study'].includes(c.name)) AS.view.push({kind: 'step', text: asStepText(c.name, c.arguments || {})}); }
+      else if (m.role === 'assistant' && m.content) AS.view.push({kind: 'bot', text: m.content});
+    }
+    for (const a of r.actions || []) await asAct(a);
+    if (r.proposal) AS.view.push({kind: 'prop', p: r.proposal});
+  } catch (e) { AS.view.push({kind: 'err', text: e.message}); AS.hist.pop(); }
+  AS.busy = false; asRender();
+}
+async function asAct(a) {
+  if (a.action === 'plot_tract_profile') {
+    Object.assign(TR, {bundle: a.bundle || TR.bundle, metric: a.metric || TR.metric, by: a.group_by || '', view: a.view || 'bundle'});
+    showTab('tracts');
+  } else if (a.action === 'open_viewer' && a.scan) {
+    await selectSubject(a.scan); showTab('viewer');
+    setTimeout(() => {
+      const want = String(a.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const o = $$('#vBase option').find(x => x.textContent.toLowerCase().replace(/[^a-z0-9]/g, '') === want) ||
+                $$('#vBase option').find(x => x.textContent.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(want));
+      if (o) { $('#vBase').value = o.value; $('#vBase').dispatchEvent(new Event('change')); return; }
+      const ov = $$('#vOver option').find(x => x.value.startsWith('ts:'));
+      if (ov) { $('#vOver').value = ov.value; $('#vOver').dispatchEvent(new Event('change'));
+        setTimeout(() => { const bo = $$('#vBundle option').find(x => x.value.toLowerCase().replace(/[^a-z0-9]/g, '') === want || x.textContent.toLowerCase().replace(/[^a-z0-9]/g, '') === want);
+          if (bo) { $('#vBundle').value = bo.value; $('#vBundle').dispatchEvent(new Event('change')); } }, 400); }
+    }, 900);
+  }
+}
+async function asDecide(i, ok) {
+  const m = AS.view[i]; if (!m || m.done) return;
+  let result;
+  if (ok) {
+    try {
+      const r = await post('/api/assistant/approve', {tool: m.p.tool, request: m.p.request});
+      result = r.queued ? `Queued ${r.queued.length} job(s): follow them in the Jobs tab.${r.missing?.length ? ' Not found: ' + r.missing.join(', ') : ''}`
+        : r.export_started ? `Export started: progress in the Export tab; files in ${r.folder}.` : 'Done.';
+      m.done = 'approved'; m.result = result;
+      AS.hist.push({role: 'tool', content: JSON.stringify({approved_by_user: true, result: r})});
+      if (r.queued) refreshSubjects();
+    } catch (e) { m.done = 'failed'; m.result = e.message; AS.hist.push({role: 'tool', content: JSON.stringify({error: e.message})}); }
+  } else {
+    m.done = 'cancelled'; m.result = 'Cancelled: nothing was run.';
+    AS.hist.push({role: 'tool', content: JSON.stringify({cancelled_by_user: true})});
+  }
+  asRender();
+}
+function asSettings() {
+  const s = (AS.st && AS.st.settings) || {};
+  AS.view.push({kind: 'bot', text: ''}); AS.view.pop();
+  $('#asBody').innerHTML = `<div class="asCard"><b>Assistant settings</b>
+    <div class="field"><span>Server type</span><select id="asApi"><option value="ollama" ${s.api === 'ollama' ? 'selected' : ''}>Ollama</option><option value="openai" ${s.api === 'openai' ? 'selected' : ''}>OpenAI-compatible (LM Studio, llama.cpp, vLLM)</option></select></div>
+    <div class="field"><span>Address</span><input type="text" id="asUrl" value="${esc(s.url || '')}"></div>
+    <div class="field"><span>Model</span><input type="text" id="asMdl" value="${esc(s.model || '')}" list="asMdls"><datalist id="asMdls">${(AS.st?.models || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist></div>
+    <label class="xchk"><input type="checkbox" id="asSchema" ${s.tool_schema !== false ? 'checked' : ''}> send the list of tools with each question (untick only for a model fine-tuned on dmriplat)</label>
+    <p class="muted" style="font-size:11.5px">Recommended for this computer${AS.st?.memory_gb ? ` (${AS.st.memory_gb} GB)` : ''}: <code>${esc(AS.st?.recommended?.model || 'gemma4:e2b')}</code>. A lab server: its address, e.g. <code>http://lab-gpu:11434</code>.</p>
+    <div class="row" style="gap:6px"><button class="b primary" id="asSave">Save</button><button class="b" id="asBack">Back</button></div></div>`;
+  $('#asSave').onclick = async () => { try { await post('/api/assistant/settings', {api: $('#asApi').value, url: $('#asUrl').value.trim(), model: $('#asMdl').value.trim(), tool_schema: $('#asSchema').checked}); } catch (e) {} await asStatus(); AS.view = AS.view.filter(v => v.kind !== 'setup'); asRender(); };
+  $('#asBack').onclick = asRender;
+}
+function asInit() {
+  $('#asBtn').onclick = async () => { const p = $('#asPanel'); const open = p.style.display === 'none'; p.style.display = open ? 'flex' : 'none'; $('#asBtn').style.display = open ? 'none' : '';
+    if (open) { const ok = await asStatus(); if (!ok && !AS.view.some(v => v.kind === 'setup')) AS.view.push({kind: 'setup'}); asRender(); $('#asIn').focus(); } };
+  $('#asClose').onclick = () => { $('#asPanel').style.display = 'none'; $('#asBtn').style.display = ''; };
+  $('#asSend').onclick = asSend;
+  $('#asIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); asSend(); } };
+  $('#asSet').onclick = asSettings;
 }
 
 // ------------------------------------------------------------------ export for analysis elsewhere
@@ -1376,6 +1517,17 @@ $('#quitBtn').onclick = async () => {
     'Start it again from the dmriplat icon (Start menu or desktop on Windows, Applications on a Mac) or with <code>dmri-gui</code>. You can close this tab.</div>';
 };
 refreshStatus(); refreshSubjects().then(() => { const first = Object.keys(WS.subjects)[0]; if (first) selectSubject(first); });
+window.addEventListener('load', asInit);
 </script>
+<button id="asBtn" title="Ask the dmriplat assistant">💬 Ask</button>
+<div id="asPanel" style="display:none">
+  <div class="asHead"><b>Assistant</b><span id="asDot" class="asDot" title=""></span><span id="asModel" class="muted" style="font-size:11.5px"></span>
+    <span style="flex:1"></span><button class="b" id="asSet" title="settings">⚙</button><button class="b" id="asClose" title="close">✕</button></div>
+  <div id="asBody"></div>
+  <div class="asFoot"><textarea id="asIn" rows="2" placeholder="Ask about your study, e.g. “Which scans need review?” or “Plot FA along the left arcuate by group”"></textarea>
+    <button class="b primary" id="asSend">Send</button></div>
+  <div class="muted" style="font-size:10.5px;padding:0 10px 8px">Runs on your computer. Answers can be wrong: numbers come from your data, explanations from dmriplat's glossary. Nothing runs without your approval.</div>
+</div>
+
 </body>
 </html>
