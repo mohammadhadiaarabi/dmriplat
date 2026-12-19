@@ -2,6 +2,15 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.31.1
+
+Assistant fixes from the first use on a real workspace.
+
+- “This subject”, “it”: the scan selected in the GUI is named for the model; in a study of one scan, that scan.
+- Bundle names are checked by dmriplat: “AF” (two sides) asks “AF_left or AF_right?” for a value or the viewer, and shows both sides for a tract profile; full names (“arcuate fasciculus”, “corpus callosum”) are recognised; unknown names get suggestions. The viewer says so when it cannot find what was asked, instead of claiming to show it.
+- Common model slips are repaired from the question's own words: a bundle given as the measure (“the average of AF”), a left/right or asymmetry view or a grouping the question did not ask for; a plain “run/process sub-…” becomes an approval card even when the model only replied in words.
+- When the assistant does not understand, it suggests example questions with the study's own scan and bundle names.
+
 ## 0.31.0
 
 The assistant gets its own model.

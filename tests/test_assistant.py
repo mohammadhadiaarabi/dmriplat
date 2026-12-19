@@ -92,7 +92,7 @@ def test_chat_stops_at_a_proposal(ws, monkeypatch):
 def test_chat_gui_actions(ws, monkeypatch):
     _script(monkeypatch, [
         {"content": "", "tool_calls": [{"name": "plot_tract_profile", "arguments": {"bundle": "AF_left", "metric": "FA", "group_by": "group"}}]}])
-    r = A.chat(ws, [{"role": "user", "content": "plot"}])
+    r = A.chat(ws, [{"role": "user", "content": "plot FA along AF_left by group"}])
     assert r["actions"][0]["action"] == "plot_tract_profile" and r["actions"][0]["group_by"] == "group"
     assert r["messages"][-1]["content"] == "Showing FA along AF_left, grouped by group in the Tracts tab."   # no model text after a GUI action
 
@@ -156,7 +156,7 @@ def test_local_install_and_backend(ws, tmp_path, monkeypatch):
 def test_made_up_tool_is_refused(ws, monkeypatch):
     _script(monkeypatch, [{"content": "", "tool_calls": [{"name": "remove_scan", "arguments": {"scan": "sub-001"}}]}])
     r = A.chat(ws, [{"role": "user", "content": "Remove sub-001 from the disk."}])
-    assert "can't" in r["messages"][-1]["content"] and r["proposal"] is None and len(ws.get()["subjects"]) == 5
+    assert "didn't understand" in r["messages"][-1]["content"] and r["proposal"] is None and len(ws.get()["subjects"]) == 5
 
 
 def test_install_joins_parts(tmp_path, monkeypatch):
@@ -196,3 +196,50 @@ def test_download_checks_and_unpacks(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "ASSISTANT_FILES", [(files[0][0], "0" * 64)])
     with pytest.raises(RuntimeError):
         L.download(tmp_path / "bad")
+
+
+def test_bundle_names_are_checked():
+    B = {"AF_left", "AF_right", "CC", "CST_left", "CST_right"}
+    assert A.resolve_bundle("AF", B) == ("sides", ["AF_left", "AF_right"])
+    assert A.resolve_bundle("AF fiber", B, "show the left one") == ("ok", "AF_left")
+    assert A.resolve_bundle("arcuate fasciculus", B, "the right arcuate") == ("ok", "AF_right")
+    assert A.resolve_bundle("af_LEFT", B) == ("ok", "AF_left") and A.resolve_bundle("corpus callosum", B) == ("ok", "CC")
+    assert A.resolve_bundle("XYZ", B)[0] == "unknown"
+
+
+def test_side_is_asked_or_both_shown(ws, monkeypatch):
+    monkeypatch.setattr(A, "study_names", lambda ws, rows=None: ({"AF_left", "AF_right"}, {"FA"}))
+    _script(monkeypatch, [{"content": "", "tool_calls": [{"name": "open_viewer", "arguments": {"scan": "sub-001", "item": "AF"}}]}])
+    r = A.chat(ws, [{"role": "user", "content": "show the AF of sub-001"}])
+    assert r["messages"][-1]["content"] == "Which side: AF_left or AF_right?" and not r["actions"]
+    _script(monkeypatch, [{"content": "", "tool_calls": [{"name": "plot_tract_profile", "arguments": {"bundle": "AF", "metric": "FA"}}]}])
+    r = A.chat(ws, [{"role": "user", "content": "plot FA along the AF"}])
+    assert r["actions"][0]["bundle"] == "AF_left" and r["actions"][0]["view"] == "lr"
+    _script(monkeypatch, [{"content": "", "tool_calls": [{"name": "average_of", "arguments": {}}]}])
+    r = A.chat(ws, [{"role": "user", "content": "the average of AF?"}])
+    assert "Try for example" in r["messages"][-1]["content"] and "AF_left" in r["messages"][-1]["content"]
+
+
+def test_this_subject_is_named():
+    rows = [{"scan": "sub-001"}, {"scan": "sub-002"}]
+    assert A.with_scan("can you run this subject?", rows, "sub-002") == "can you run this subject? (sub-002)"
+    assert A.with_scan("run sub-001", rows, "sub-002") == "run sub-001"
+    assert A.with_scan("which scans failed?", rows, "sub-002") == "which scans failed?"
+    assert A.with_scan("show the FA map", [{"scan": "sub-CON01"}]) == "show the FA map (sub-CON01)"
+    assert A.with_scan("which scans need review?", [{"scan": "sub-CON01"}]) == "which scans need review?"
+
+
+def test_repairs(ws, monkeypatch):
+    monkeypatch.setattr(A, "study_names", lambda ws, rows=None: ({"AF_left", "AF_right"}, {"FA", "MD"}))
+    assert A.repair("run_subject", {}, "can you run this subject? (sub-002)", ws) == ("run_pipeline", {"scans": ["sub-002"]})
+    assert A.repair("delete", {}, "delete sub-002", ws)[0] == "delete"
+    n, a = A.repair("get_measure", {"scan": "sub-001", "measure": "AF", "group_by": "AF_left"}, "the average of AF?", ws)
+    assert a == {"scan": "sub-001", "measure": "FA", "bundle": "AF"}
+    assert "view" not in A.repair("plot_tract_profile", {"bundle": "AF_left", "metric": "MD", "view": "asym"}, "plot MD along the arcuate", ws)[1]
+    assert A.repair("plot_tract_profile", {"bundle": "AF_left", "metric": "MD", "view": "asym"}, "asymmetry of the arcuate", ws)[1]["view"] == "asym"
+
+
+def test_plain_run_request_becomes_a_proposal(ws, monkeypatch):
+    _script(monkeypatch, [{"content": "Sure, I can do that.", "tool_calls": []}])
+    r = A.chat(ws, [{"role": "user", "content": "please process sub-004"}])
+    assert r["proposal"]["tool"] == "run_pipeline" and r["proposal"]["request"]["scans"] == ["sub-004"]

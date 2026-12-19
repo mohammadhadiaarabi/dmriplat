@@ -532,7 +532,7 @@ async function asSend() {
 async function asTurn() {
   AS.busy = true; asRender();
   try {
-    const r = await post('/api/assistant/chat', {history: AS.hist});
+    const r = await post('/api/assistant/chat', {history: AS.hist, selected: SEL || null});
     for (const m of r.messages) {
       AS.hist.push(m);
       if (m.role === 'assistant' && m.tool_calls) { const c = m.tool_calls[0].function; if (!['run_pipeline', 'export_study'].includes(c.name)) AS.view.push({kind: 'step', text: asStepText(c.name, c.arguments || {})}); }
@@ -555,9 +555,11 @@ async function asAct(a) {
                 $$('#vBase option').find(x => x.textContent.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(want));
       if (o) { $('#vBase').value = o.value; $('#vBase').dispatchEvent(new Event('change')); return; }
       const ov = $$('#vOver option').find(x => x.value.startsWith('ts:'));
-      if (ov) { $('#vOver').value = ov.value; $('#vOver').dispatchEvent(new Event('change'));
-        setTimeout(() => { const bo = $$('#vBundle option').find(x => x.value.toLowerCase().replace(/[^a-z0-9]/g, '') === want || x.textContent.toLowerCase().replace(/[^a-z0-9]/g, '') === want);
-          if (bo) { $('#vBundle').value = bo.value; $('#vBundle').dispatchEvent(new Event('change')); } }, 400); }
+      const fail = () => { AS.view.push({kind: 'err', text: `I couldn't find ${a.item} among ${a.scan}'s maps and bundles in the viewer.`}); asRender(); };
+      if (!ov) return fail();
+      $('#vOver').value = ov.value; $('#vOver').dispatchEvent(new Event('change'));
+      setTimeout(() => { const bo = $$('#vBundle option').find(x => x.value.toLowerCase().replace(/[^a-z0-9]/g, '') === want || x.textContent.toLowerCase().replace(/[^a-z0-9]/g, '') === want);
+        if (bo) { $('#vBundle').value = bo.value; $('#vBundle').dispatchEvent(new Event('change')); } else fail(); }, 600);
     }, 900);
   }
 }

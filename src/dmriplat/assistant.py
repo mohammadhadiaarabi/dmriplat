@@ -73,6 +73,70 @@ def _rows(ws):
     return cohort(ws)
 
 
+def study_names(ws, rows=None) -> tuple:
+    """(bundles, maps) found in the study's processed scans."""
+    from .export import scan_maps
+    from .tract_cohort import _sources, read_profiles_ok, _profile_file
+    rows = rows if rows is not None else _rows(ws)["rows"]
+    bundles, maps = set(), set()
+    for r in rows[:30]:
+        if r.get("state") != "processed":
+            continue
+        out = Path(ws.out_dir(r["scan"]))
+        maps.update(k for k in scan_maps(out) if k != "mask")
+        for f in _sources(out).values():
+            try:
+                bundles.update(b for b, _ in read_profiles_ok(_profile_file(f)))
+            except (OSError, ValueError):
+                pass
+        if bundles and maps:
+            break
+    return bundles, maps
+
+
+def resolve_bundle(name: str, bundles, text: str = ""):
+    """A bundle the user named → ("ok", name) | ("sides", [left, right]) | ("unknown", suggestions).
+    "AF" names two bundles (AF_left, AF_right): the side is taken from the question if it says
+    left or right, otherwise the user is asked."""
+    from .glossary import BUNDLES
+    b = {_norm(x): x for x in bundles}
+    name = re.sub(r"\b(fibers?|fibres?|bundles?|tracts?|of|the|map)\b", " ", str(name), flags=re.I).strip() or str(name)
+    n = _norm(name)
+    if n in b:
+        return "ok", b[n]
+    generic = {"fascicle", "fasciculus", "fasciculi", "tract", "radiation", "radiations", "left", "right", "the", "of", "and"}
+    words_in = set(re.findall(r"[a-z]+", name.lower()))
+    best, base = 0, name
+    for k, v in BUNDLES.items():                                   # "arcuate fasciculus" → AF
+        kw = set(re.findall(r"[a-z]+", v.lower().split("—")[0].split("(")[0])) - generic
+        present = _norm(k) in b or _norm(k) + "left" in b
+        if kw and kw <= words_in and (len(kw), present) > (best, False) and (len(kw) > best or present):
+            best, base = len(kw), k
+    sides = [b[x] for x in (_norm(base) + "left", _norm(base) + "right", _norm(base) + "l", _norm(base) + "r") if x in b]
+    words = re.findall(r"[a-z]+", (text or "").lower())
+    if sides:
+        for side in ("left", "right"):
+            if side in words or side in str(name).lower():
+                hit = [x for x in sides if x.lower().endswith(side) or x.endswith("_" + side[0].upper())]
+                if hit:
+                    return "ok", hit[0]
+        return ("sides", sides[:2]) if len(sides) >= 2 else ("ok", sides[0])
+    if _norm(base) in b:
+        return "ok", b[_norm(base)]
+    sugg = [x for x in sorted(bundles) if n[:2] and _norm(x).startswith(n[:2])][:6]
+    return "unknown", sugg
+
+
+def examples(ws) -> str:
+    """Example questions with this study's own names, for when the assistant cannot help."""
+    rows = _rows(ws)["rows"]
+    scan = next((r["scan"] for r in rows if r.get("state") == "processed"), rows[0]["scan"] if rows else "sub-01")
+    bundles, _ = study_names(ws, rows)
+    b = "AF_left" if "AF_left" in bundles else (sorted(bundles)[0] if bundles else "AF_left")
+    return (f"Try for example: “What is the FA of {scan} in {b}?”, “Show the FA map of {scan}”, "
+            f"“Plot FA along {b} by group” or “Which scans need review?”.")
+
+
 def context(ws) -> str:
     """What the model is told about the study: scan names, participant columns, bundles, maps."""
     c = _rows(ws)
@@ -87,21 +151,7 @@ def context(ws) -> str:
         if 0 < len(v) <= 6:
             levels[col] = v
     colstr = ", ".join(f"{k} ({', '.join(levels[k])})" if k in levels else k for k in cols) or "none"
-    bundles, maps = set(), set()
-    from .export import scan_maps
-    from .tract_cohort import _sources, read_profiles_ok, _profile_file
-    for r in rows[:30]:
-        if r.get("state") != "processed":
-            continue
-        out = Path(ws.out_dir(r["scan"]))
-        maps.update(k for k in scan_maps(out) if k != "mask")
-        for f in _sources(out).values():
-            try:
-                bundles.update(b for b, _ in read_profiles_ok(_profile_file(f)))
-            except (OSError, ValueError):
-                pass
-        if bundles and maps:
-            break
+    bundles, maps = study_names(ws, rows)
     return (f"\nStudy context: {len(scans)} scans, {scans[0]} to {scans[-1]}. Participant columns: {colstr}. "
             f"Bundles: {', '.join(sorted(bundles)) or 'none yet'}. Maps: {', '.join(sorted(maps)) or 'FA, MD, AD, RD'}. "
             "In run_pipeline, scans ['all'] means every scan. "
@@ -207,7 +257,7 @@ def _explain(term: str) -> dict:
             return {"term": k, "what": v}
     for k, v in STEPS.items():
         if _norm(k) == n or n in _norm(k):
-            return {"term": k, "what": v}
+            return {"term": t, "what": v}
     for k, v in EXTRA_TERMS.items():
         if _norm(k) == n or n in [_norm(a) for a in v[0]]:
             return {"term": k, "what": v[1]}
@@ -306,6 +356,39 @@ def _call_model(messages: list) -> dict:
     return chat_turn(messages)
 
 
+RUN_WORDS = re.compile(r"\b(run|process|preprocess|analy[sz]e|reprocess)\b", re.I)
+
+
+def repair(name: str, args: dict, question: str, ws) -> tuple:
+    """Fix what a small model often gets wrong, using the question's own words:
+    a request to run/process scans the model did not map to a tool; a bundle given as the measure;
+    a left/right or asymmetry view, or a grouping, that the question does not ask for."""
+    args = dict(args or {})
+    rows = _rows(ws)["rows"]
+    named = [r["scan"] for r in rows if _norm(r["scan"]) in _norm(question)]
+    if name not in KNOWN and RUN_WORDS.search(question) and (named or re.search(r"\b(all|every)\b", question, re.I)):
+        return "run_pipeline", {"scans": named or ["all"]}
+    if name == "get_measure":
+        m = str(args.get("measure", ""))
+        bundles, maps = study_names(ws, rows)
+        kind, _ = resolve_bundle(m, bundles) if bundles and m else ("unknown", [])
+        if kind in ("ok", "sides") and _norm(m) not in {_norm(x) for x in maps | {"FA", "MD", "AD", "RD"}}:
+            if not args.get("bundle") or _norm(args.get("bundle")) in ("wholebrain", "brain"):
+                args["bundle"] = m
+            args["measure"] = "FA"
+        args = {k: v for k, v in args.items() if k in ("scan", "measure", "bundle")}
+    if name == "plot_tract_profile":
+        q = question.lower()
+        if args.get("view") == "asym" and not re.search(r"asymmetr|lateral|one side|higher on", q):
+            args.pop("view")
+        if args.get("view") == "lr" and not re.search(r"\b(left|right|both|sides?|hemispheres?|vs|versus)\b", q):
+            args.pop("view")
+        gb = args.get("group_by")
+        if gb and _norm(gb) not in _norm(q) and not re.search(r"\b(groups?|patients?|controls?|by)\b", q):
+            args.pop("group_by")
+    return name, args
+
+
 def current_exchange(history: list) -> list:
     """The part of the conversation the model sees: the latest question (and what followed it).
     The small model was trained on one question at a time; earlier questions are left out, except
@@ -366,9 +449,9 @@ def answer(name: str, args: dict, res: dict) -> str:
                 t += " More than two SD away: check this scan's quality before interpreting it."
         return t
     if name == "explain_term":
-        t = f"{res.get('name') or res['term']}"
-        t += f" ({res['units']})" if res.get("units") else ""
-        t += f": {res.get('what', '')}"
+        label = f"{res.get('name') or res['term']}" + (f" ({res['units']})" if res.get("units") else "")
+        what = res.get("what", "")
+        t = what if _norm(what[:len(label) + 2]).startswith(_norm(label)) else f"{label}: {what}"
         if res.get("typical"):
             t += f" Typical values: {res['typical']}"
         if res.get("reading"):
@@ -379,25 +462,50 @@ def answer(name: str, args: dict, res: dict) -> str:
 
 def _shown_text(name, args, res) -> str:
     if name == "open_viewer":
-        return f"Showing {res.get('item')} of {res.get('scan')} in the Viewer tab."
+        return f"Opening {res.get('item')} of {res.get('scan')} in the Viewer tab."
     g = f", grouped by {args['group_by']}" if args.get("group_by") else ""
     v = {"lr": " (left and right)", "asym": " (left–right asymmetry)"}.get(args.get("view"), "")
     return f"Showing {args.get('metric')} along {args.get('bundle')}{v}{g} in the Tracts tab."
 
 
-def chat(ws, history: list) -> dict:
+def with_scan(question: str, rows, selected=None) -> str:
+    """Name the scan when the question means one without naming it: "run this subject" with a
+    scan selected in the GUI, or any question in a study of one scan."""
+    names = [r["scan"] for r in rows]
+    q = _norm(question)
+    if any(_norm(n) in q for n in names) or not names:
+        return question
+    refers = re.search(r"\b(this|that|it|current|selected|the subject|the scan)\b", question, re.I)
+    if selected and selected in names and refers:
+        return f"{question} ({selected})"
+    if len(names) == 1 and not re.search(r"\b(scans|subjects|all|every|study)\b", question, re.I):
+        return f"{question} ({names[0]})"
+    return question
+
+
+def chat(ws, history: list, selected: str | None = None) -> dict:
     """Continue the conversation. ``history``: [{"role": "user"|"assistant"|"tool", ...}] as the
     GUI keeps it. Returns {"messages": new messages to append, "actions": GUI actions,
     "proposal": an action waiting for approval, or None}."""
-    msgs = [{"role": "system", "content": SYSTEM + context(ws)}] + current_exchange(history)
+    cur = [dict(m) for m in current_exchange(history)]
+    for m in reversed(cur):                                 # "run this subject" → "run this subject (sub-01)"
+        if m.get("role") == "user":
+            m["content"] = with_scan(m["content"], _rows(ws)["rows"], selected)
+            break
+    msgs = [{"role": "system", "content": SYSTEM + context(ws)}] + cur
     new, actions = [], []
     t0 = time.time()
     for _ in range(MAX_ROUNDS):
         out = _call_model(msgs + new)
         calls = out["tool_calls"]
         if not calls:
-            new.append({"role": "assistant", "content": out["content"].strip()})
-            break
+            question = next((m["content"] for m in reversed(msgs) if m.get("role") == "user"), "")
+            fix = repair("", {}, question, ws)
+            if fix[0] in ACT:                             # a plain "run sub-01" the model only talked about
+                calls = [{"name": fix[0], "arguments": fix[1]}]
+            else:
+                new.append({"role": "assistant", "content": out["content"].strip()})
+                break
         call = calls[0]                                   # one tool at a time keeps small models on track
         name, args = call["name"], call.get("arguments") or {}
         if isinstance(args, str):
@@ -405,11 +513,32 @@ def chat(ws, history: list) -> dict:
                 args = json.loads(args)
             except ValueError:
                 args = {}
+        question = next((m["content"] for m in reversed(msgs) if m.get("role") == "user"), "")
+        name, args = repair(name, args, question, ws)
         if name not in KNOWN:                             # the model made up a tool: refuse plainly
-            new.append({"role": "assistant", "content": "I can't do that: it is not one of the things I can do in dmriplat "
-                        "(list scans, explain terms, look up measures, show maps, plot tract profiles, propose "
-                        "processing or an export)."})
+            new.append({"role": "assistant", "content": "I didn't understand that as something I can do (list scans, explain "
+                        "terms, look up measures, show maps, plot tract profiles, propose processing or an export). "
+                        + examples(ws)})
             break
+        if name in ("open_viewer", "get_measure", "plot_tract_profile"):     # bundle names checked by dmriplat
+            key = "item" if name == "open_viewer" else "bundle"
+            val = str(args.get(key) or "")
+            _, maps = study_names(ws)
+            is_map = name == "open_viewer" and (_norm(val).removesuffix("map") in {_norm(m) for m in maps | {"FA", "MD", "AD", "RD"}})
+            bundles, _ = study_names(ws)
+            if val and bundles and not is_map and _norm(val) not in ("wholebrain", "brain"):
+                kind, got = resolve_bundle(val, bundles, history[-1].get("content", "") if history else "")
+                if kind == "ok":
+                    args[key] = got
+                elif kind == "sides" and name == "plot_tract_profile" and not args.get("view"):
+                    args.update({key: got[0], "view": "lr"})          # both sides, side by side
+                elif kind == "sides":
+                    new.append({"role": "assistant", "content": f"Which side: {got[0]} or {got[1]}?"})
+                    break
+                else:
+                    new.append({"role": "assistant", "content": f"I don't know a bundle called “{val}” in this study"
+                                + (f" (similar: {', '.join(got)})." if got else ".") + " " + examples(ws)})
+                    break
         new.append({"role": "assistant", "content": out["content"] or "", "tool_calls": [{"type": "function",
                     "function": {"name": name, "arguments": args}}]})
         if name in ACT:

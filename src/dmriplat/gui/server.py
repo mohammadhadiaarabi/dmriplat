@@ -1055,7 +1055,7 @@ class Handler(BaseHTTPRequestHandler):
             if api == ["assistant", "chat"]:
                 from ..assistant import chat
                 try:
-                    return self._json(chat(self.ws, body.get("history") or []))
+                    return self._json(chat(self.ws, body.get("history") or [], body.get("selected")))
                 except Exception as exc:  # model server down, bad answer: shown in the chat
                     return self._err(502, f"the assistant could not answer: {exc}")
             if api == ["assistant", "approve"]:   # the user clicked Approve on a proposed action
