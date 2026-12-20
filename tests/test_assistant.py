@@ -381,3 +381,28 @@ def test_bundle_in_question():
     assert A.resolve_bundle(A.bundle_in_question("Association_UncinateFasciculusL", q, both2), both2, q) == ("ok", "Association_UncinateFasciculusL")
     q = "show the frontal aslant on the right"
     assert A.resolve_bundle(A.bundle_in_question("Association_FrontalAslantTractR", q, both2), both2, q) == ("ok", "Association_FrontalAslantTractR")
+
+
+def test_viewer_and_run_requests():
+    b = ["AF_left", "AF_right", "CST_left", "CST_right"]
+    assert A.resolve_bundle(A.bundle_in_question("", "show tractography of AF", b), b, "show tractography of AF")[0] == "sides"
+    assert A.resolve_bundle(A.bundle_in_question("AF_left", "Show Bundle of AF", b), b, "Show Bundle of AF")[0] == "sides"
+    assert A.bundle_in_question("AF_left", "show left AF", b) == "AF_left"
+    assert A.steps_named("can you run connectome analysis") == ["connectome"]
+    assert set(A.steps_named("run autotrack and tract profiles")) == {"autotrack", "profiles"}
+    p = A.describe_action("run_pipeline", {"scans": ["sub-001"], "preprocessing": False, "steps": ["connectome"]})
+    assert p["request"]["options"]["connectome"] and p["request"]["options"]["skip_preproc"] and "connectome" in p["text"]
+    from dmriplat.workflow.presets import analysis_from_options
+    mods = [x["module"] for x in analysis_from_options(p["request"]["options"])["steps"]]
+    assert "connectome.act" in mods and "fod.msmt_csd" in mods and "eddy" not in mods
+
+
+def test_connectome_on_processed_scan_skips_preprocessing(ws):
+    pre = Path(ws.out_dir("sub-001")) / "PREPROCESSED"
+    pre.mkdir(parents=True, exist_ok=True)
+    for ext in (".nii.gz", ".bval", ".bvec"):
+        (pre / f"x_dwi_preproc{ext}").write_text("0")
+    n, a = A.repair("run_pipeline", {"scans": ["sub-001"]}, "can you run connectome analysis (sub-001)", ws)
+    assert a["steps"] == ["connectome"] and a["preprocessing"] is False
+    n, a = A.repair("run_pipeline", {"scans": ["sub-001"]}, "preprocess again and run connectome (sub-001)", ws)
+    assert "preprocessing" not in a

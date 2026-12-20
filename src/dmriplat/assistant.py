@@ -160,7 +160,7 @@ def bundle_in_question(val: str, question: str, bundles) -> str:
     made up is replaced by the bundle the question names ("show left AF")."""
     from .glossary import BUNDLES
     qn = _norm(question)
-    if _norm(val) in qn:
+    if val and _norm(val) in qn:
         return val
     qw = {AT_SYN.get(w, w) for w in re.findall(r"[a-z]+|\d+", question.lower())}
     side = " left" if re.search(r"\bleft\b", question, re.I) else " right" if re.search(r"\bright\b", question, re.I) else ""
@@ -170,8 +170,9 @@ def bundle_in_question(val: str, question: str, bundles) -> str:
         if said - {"fasciculus", "tract"}:
             at = re.search(r"auto\s*track", question, re.I) or all(is_autotrack(x) for x in bundles)
             return ("autotrack " if at else "") + " ".join(sorted(said)) + side   # TractSeg's, unless AutoTrack is asked
-    elif {_norm(x) for x in bundles} & {_norm(val)}:
-        return val
+    elif val and {_norm(x) for x in bundles} & {_norm(val)}:
+        base = re.sub(r"_(left|right|l|r)$", "", val, flags=re.I)
+        return base if base != val and not side else val           # "show bundle of AF": ask which side
     for x in sorted(bundles, key=len, reverse=True):                 # a study bundle named as such
         if len(x) > 3 and _norm(x) in qn:
             return x
@@ -398,9 +399,33 @@ for _k, _v in _TERMS.items():                     # new terms; for known ones, t
 MICRO_NAMES = {"dti": "DTI", "dki": "DKI", "fwdti": "free-water DTI", "noddi": "NODDI"}
 
 
+STEP_WORDS = {   # analysis steps a request can name → (GUI option, words on the approval card)
+    "connectome": (r"connectom|connectivity|\bnetwork", {"connectome": True}, "structural connectome (ACT, SIFT2, atlases)"),
+    "autotrack": (r"auto\s*track", {"autotrack": True}, "AutoTrack bundles"),
+    "bundles": (r"tract\s*seg|bundle segmentation|segment\w* (the )?bundles", {"tractseg": True}, "TractSeg bundles"),
+    "profiles": (r"tractometry|tract profil|along.?tract|profiles", {"tractometry": True}, "tract profiles"),
+    "markov": (r"markov", {"markov": True}, "Markov tractography"),
+    "tracking": (r"tractography|tracking|streamlines", {"track": 50000}, "whole-brain tractography"),
+    "dki": (r"\bdki\b|kurtosis", {"micro_dki": True}, "DKI"),
+    "noddi": (r"noddi", {"micro_noddi": True}, "NODDI"),
+    "fwdti": (r"free.?water|fwdti", {"micro_fwdti": True}, "free-water DTI"),
+    "cerebellum": (r"cerebell", {"cerebellum": True}, "cerebellum"),
+}
+
+
+def steps_named(question: str) -> list:
+    """The analysis steps a request names ("run connectome analysis" → ['connectome'])."""
+    return [k for k, (rx, _, _) in STEP_WORDS.items() if re.search(rx, question, re.I)]
+
+
 def analysis_only(args: dict) -> dict:
     """Options for analysing scans that are already preprocessed (the GUI's "skip preprocessing"):
     the requested steps, or by default microstructure, CSD, tracking, TractSeg and tract profiles."""
+    if args.get("steps"):
+        opts = {"skip_preproc": True, "device": "auto"}
+        for k in args["steps"]:
+            opts.update(STEP_WORDS[k][1])
+        return {"options": opts, "parts": ["tensor"] + [STEP_WORDS[k][2] for k in args["steps"]]}
     micro = [m for m in (args.get("micro") or []) if m in MICRO_NAMES] or ["dti", "dki", "fwdti", "noddi"]
     rec = args.get("recon") if not isinstance(args.get("recon"), list) else (args["recon"] or [None])[0]
     opts = {"skip_preproc": True, "device": "auto", **{"micro_" + m: True for m in micro}}
@@ -441,6 +466,9 @@ def describe_action(name: str, args: dict) -> dict:
         parts += [{"dki": "DKI", "fwdti": "free-water DTI", "noddi": "NODDI"}[m] for m in (args.get("micro") or []) if m in ("dki", "fwdti", "noddi")]
         if args.get("tractography"):
             parts.append("tractography, TractSeg bundles and tract profiles")
+        for k in args.get("steps") or []:
+            opts.update(STEP_WORDS[k][1])
+            parts.append(STEP_WORDS[k][2])
         return {"title": "Process scans", "text": f"Process {('every scan' if scans == ['all'] else ', '.join(scans))}: " + "; ".join(parts) + ".",
                 "request": {"scans": scans, "options": opts}}
     if name == "export_study":
@@ -549,12 +577,25 @@ def repair(name: str, args: dict, question: str, ws) -> tuple:
     rows = _rows(ws)["rows"]
     named = [r["scan"] for r in rows if _norm(r["scan"]) in _norm(question)]
     no_pre = re.search(r"\b(without|no|skip|skipping|not)\b[^.?!]{0,20}\bpre-?process|already pre-?processed|analysis only", question, re.I)
+    if name not in KNOWN and named and re.search(r"\b(show|display|open|see|view|visuali[sz]e)\b", question, re.I):
+        item = bundle_in_question("", question, study_names(ws, rows)[0])    # "show tractography of AF"
+        if item:
+            name, args = "open_viewer", {"scan": named[0], "item": item}
     if no_pre and RUN_WORDS.search(question) and name not in ACT:     # "analyse it, it is already preprocessed"
         name = "unknown"
     if name not in KNOWN and (RUN_WORDS.search(question) or no_pre) and (named or re.search(r"\b(all|every)\b", question, re.I)):
         name, args = "run_pipeline", {"scans": named or ["all"]}
     if name == "run_pipeline" and no_pre:
         args["preprocessing"] = False
+    if name == "run_pipeline":
+        steps = steps_named(question)
+        if steps:
+            args["steps"] = steps
+            sc = args.get("scans") or []
+            done = [r["scan"] for r in rows if sc == ["all"] or r["scan"] in sc]
+            if done and not re.search(r"pre-?process|from scratch|from the start|again from raw", question, re.I) and \
+                    all(preprocessed_series(ws.out_dir(x)) for x in done):
+                args["preprocessing"] = False          # an analysis on scans already preprocessed: don't redo it
     odd_measure = name == "get_measure" and _norm(args.get("measure", "")) not in \
         {_norm(x) for x in study_names(ws, rows)[1] | {"FA", "MD", "AD", "RD"}}
     if odd_measure or name not in ("explain_term", "get_measure", "open_viewer", "plot_tract_profile", "run_pipeline",
@@ -728,6 +769,11 @@ def chat(ws, history: list, selected: str | None = None) -> dict:
         if name in ("open_viewer", "get_measure", "plot_tract_profile"):     # bundle names checked by dmriplat
             key = "item" if name == "open_viewer" else "bundle"
             val = str(args.get(key) or "")
+            if not val or val.lower() in ("none", "null", "tractography", "bundle", "tract"):   # nothing usable named
+                val = bundle_in_question("", question, study_names(ws)[0])
+                if not val and name == "open_viewer":
+                    new.append({"role": "assistant", "content": "What should I show: a map (FA, MD…) or a bundle (for example AF_left)?"})
+                    break
             _, maps = study_names(ws)
             is_map = name == "open_viewer" and (_norm(val).removesuffix("map") in {_norm(m) for m in maps | {"FA", "MD", "AD", "RD"}})
             bundles, _ = study_names(ws)

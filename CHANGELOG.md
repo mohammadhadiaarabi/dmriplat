@@ -2,6 +2,13 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.32.1
+
+Assistant fixes from use on a real workspace.
+
+- “Can you run connectome analysis” (or AutoTrack, TractSeg, tract profiles, Markov, tractography, DKI, NODDI, free water, cerebellum) proposes only that analysis. On a scan that is already preprocessed it does not redo the preprocessing; the card says so. Say “preprocess again” to include it. Before, every such request became a full run starting with preprocessing.
+- “Show tractography of AF” and “Show bundle of AF” ask which side instead of opening “None” or silently the left one; a request to show something without a usable name asks what to show.
+
 ## 0.32.0
 
 Assistant: a better built-in model (round 4), AutoTrack names, and many more diffusion MRI terms.
