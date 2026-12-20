@@ -426,3 +426,24 @@ def test_show_connectome_opens_tab(ws, monkeypatch):
     r = A.chat(ws, [{"role": "user", "content": "show connectome"}], selected="sub-002")
     assert r["actions"] == [{"action": "open_tab", "tab": "connectome", "scan": "sub-002"}]
     assert r["messages"][-1]["content"] == "Opening the Connectome tab for sub-002."
+
+
+def test_connectome_questions(ws, monkeypatch):
+    import json as _j
+    d = Path(ws.out_dir("sub-001")) / "CONNECTOME"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "connectome.json").write_text(_j.dumps({"route": "T1", "tracking": {"seeds": 200000, "streamlines": 50000},
+        "sift2": {"streamlines": 50000}, "parameters": {"seeding": "GM-WM interface"},
+        "atlases": {"schaefer-100-7": {"nodes": 114, "global_efficiency": 0.0693, "modularity_Q": 0.442},
+                    "schaefer-400-7": {"nodes": 414, "global_efficiency": 0.05, "modularity_Q": 0.5}}}))
+    monkeypatch.setattr(A, "_call_model", lambda m: (_ for _ in ()).throw(AssertionError("no model needed")))
+    for q in ["which atlas used?", "Which atlas did use for Connectome analysis?"]:
+        t = A.chat(ws, [{"role": "user", "content": q}], selected="sub-001")["messages"][-1]["content"]
+        assert "schaefer-100-7 (114 regions)" in t and "schaefer-400-7" in t and "50,000 streamlines" in t
+    t = A.chat(ws, [{"role": "user", "content": "what is the modularity of the connectome?"}], selected="sub-001")["messages"][-1]["content"]
+    assert "modularity 0.442" in t
+    assert A.connectome_answer(ws, "what is a connectome?", "sub-001") is None
+    assert A.connectome_answer(ws, "can you run connectome analysis", "sub-001") is None
+    assert A.connectome_answer(ws, "which atlas was used?", "sub-002").startswith("sub-002 has no connectome")
+    n, a = A.repair("run_pipeline", {"scans": ["sub-001"]}, "Which atlas did use for Connectome analysis? (sub-001)", ws)
+    assert n != "run_pipeline"

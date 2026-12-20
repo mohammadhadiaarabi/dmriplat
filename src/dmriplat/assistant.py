@@ -585,6 +585,8 @@ def repair(name: str, args: dict, question: str, ws) -> tuple:
         name = "unknown"
     if name not in KNOWN and (RUN_WORDS.search(question) or no_pre) and (named or re.search(r"\b(all|every)\b", question, re.I)):
         name, args = "run_pipeline", {"scans": named or ["all"]}
+    if name == "run_pipeline" and IS_QUESTION.search(question) and not DO_WORDS.search(question) and not no_pre:
+        name, args = "unknown", {}                     # "which atlas did you use for the connectome?" is not a request
     if name == "run_pipeline" and no_pre:
         args["preprocessing"] = False
     if name == "run_pipeline":
@@ -754,6 +756,48 @@ def tab_request(question: str):
     return None
 
 
+IS_QUESTION = re.compile(r"^\s*(which|what|how|did|does|do|is|are|was|were|where|when|tell me|show me what)\b|\?\s*(\([^)]*\))?\s*$", re.I)
+DO_WORDS = re.compile(r"\b(run|process|compute|start|redo|perform|calculate|make|build|generate|create|launch)\b", re.I)
+CONN_WORDS = re.compile(r"connectom|atlas|parcellat|\bnodes?\b|connectivity|sift|streamlines|global efficiency|modularity|"
+                        r"path length|clustering|density", re.I)
+CONN_MEASURES = [("global efficiency", "global_efficiency", "{:.3f}"), ("modularity", "modularity_Q", "{:.3f}"),
+                 ("modules", "n_modules", "{}"), ("density", "density", "{:.3f}"), ("path length", "characteristic_path_length", "{:.2f}"),
+                 ("clustering", "mean_clustering", "{:.4f}"), ("streamlines assigned", "assigned_streamline_fraction", "{:.1%}")]
+
+
+def connectome_answer(ws, question: str, scan: str | None):
+    """A question about a scan's connectome ("which atlas was used?", "what is the modularity?"),
+    answered from its CONNECTOME/connectome.json; None if the question is not one, or asks to run."""
+    q = re.sub(r"\s*\([^)]*\)\s*$", "", question)
+    if not (CONN_WORDS.search(q) and IS_QUESTION.search(question)) or DO_WORDS.search(q) or not scan:
+        return None
+    if re.search(r"\b(mean|means|meaning|define|definition|explain)\b", q, re.I) or \
+            not re.search(r"\b(which|used|use|this|my|the|value|did|was|were|have|has|how many|how much|of sub|for sub|its)\b|sub-", q, re.I):
+        return None                                   # "what is a connectome?" is for the glossary
+    r = _find_scan(_rows(ws)["rows"], scan)
+    if not r:
+        return None
+    cj = Path(ws.out_dir(r["scan"])) / "CONNECTOME" / "connectome.json"
+    if not cj.exists():
+        return f"{r['scan']} has no connectome yet. Ask “run connectome analysis” to compute one (you approve it first)."
+    c = json.loads(cj.read_text(encoding="utf-8"))
+    at = c.get("atlases") or {}
+    asked = [(lab, key, f) for lab, key, f in CONN_MEASURES if re.search(lab.split()[0][:7], q, re.I)]
+    if asked:
+        lines = [f"{a}: " + ", ".join(f"{lab} " + (f.format(g[key]) if isinstance(g.get(key), (int, float)) else "–")
+                                       for lab, key, f in asked) for a, g in at.items()]
+        return f"Connectome of {r['scan']} — " + "; ".join(lines) + "."
+    t, sift, par = c.get("tracking") or {}, c.get("sift2") or {}, c.get("parameters") or {}
+    names = ", ".join(f"{a} ({g.get('nodes', '?')} regions)" for a, g in at.items()) or "none recorded"
+    txt = f"The connectome of {r['scan']} used {'this atlas' if len(at) == 1 else 'these atlases'}: {names}."
+    if t:
+        txt += f" Tracking: {t.get('streamlines', '?'):,} streamlines" + (f" seeded at the {par['seeding']}" if par.get("seeding") else "") + \
+               (f" ({c['route']})" if c.get("route") else "") + "."
+    if sift:
+        txt += " Edges are SIFT2-weighted."
+    return txt + " The Connectome tab shows the matrices and graph measures."
+
+
 def chat(ws, history: list, selected: str | None = None) -> dict:
     """Continue the conversation. ``history``: [{"role": "user"|"assistant"|"tool", ...}] as the
     GUI keeps it. Returns {"messages": new messages to append, "actions": GUI actions,
@@ -767,6 +811,13 @@ def chat(ws, history: list, selected: str | None = None) -> dict:
     new, actions = [], []
     t0 = time.time()
     last = next((m["content"] for m in reversed(cur) if m.get("role") == "user"), "")
+    rows0 = _rows(ws)["rows"]
+    sc0 = next((x["scan"] for x in rows0 if _norm(x["scan"]) in _norm(last)), None) or selected or \
+        (rows0[0]["scan"] if len(rows0) == 1 else None)
+    ans = connectome_answer(ws, last, sc0)
+    if ans:                                                 # read from the connectome's own record
+        new.append({"role": "assistant", "content": ans})
+        return {"messages": new, "actions": actions, "proposal": None, "seconds": round(time.time() - t0, 1)}
     tab = tab_request(last)
     if tab:                                                 # a whole tab: no model needed
         rows = _rows(ws)["rows"]

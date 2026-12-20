@@ -2,6 +2,11 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.32.3
+
+- Assistant: questions about a scan's connectome (“which atlas was used?”, “how many streamlines?”, “what is the modularity of the connectome?”) are answered from its `CONNECTOME/connectome.json`: atlases with their number of regions, tracking, SIFT2, and the graph measures asked for. Before, “which atlas used?” gave the quality summary and “Which atlas did you use for the connectome analysis?” proposed running it.
+- A question is never turned into a run: without a word like run, process or compute, the assistant does not propose processing.
+
 ## 0.32.2
 
 - Assistant: “show connectome” (or the connectivity matrix, the QA report, all bundles, the jobs, the study table) opens that tab for the selected scan, instead of looking for a bundle called “connectome”.
