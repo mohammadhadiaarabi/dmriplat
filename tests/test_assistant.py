@@ -287,3 +287,97 @@ def test_no_preprocessing_alone_uses_selected_scan():
     rows = [{"scan": "sub-001"}, {"scan": "sub-002"}]
     assert A.with_scan("no preprocessing", rows, "sub-002") == "no preprocessing (sub-002)"
     assert A.with_scan("no preprocessing for all scans", rows, "sub-002") == "no preprocessing for all scans"
+
+
+def test_measure_named_in_question():
+    maps = {"FA", "MD", "AD", "RD", "DKI MK"}
+    assert A.named_measure("how much mean of FA value in AF_right?", maps) == "FA"
+    assert A.named_measure("how much is the mean diffusivity in CST_left", maps) == "MD"
+    assert A.named_measure("compare FA and MD", maps) is None
+    assert A.named_measure("what is the DKI MK of AF_left", maps) == "DKI MK"
+    assert A.named_measure("how much in AF_left", maps) is None
+
+
+def test_bundle_kept_only_if_named():
+    f = A._bundle_said
+    assert f({"bundle": "AF_left"}, "how much FA in this subject?")["bundle"] == "whole_brain"
+    assert f({"bundle": "AF_left"}, "how much is mean FA of AF?")["bundle"] == "AF"
+    assert f({"bundle": "AF_left"}, "how much FA in the left arcuate?")["bundle"] == "AF_left"
+    assert f({"bundle": "AF_left"}, "FA of AF_left?")["bundle"] == "AF_left"
+    assert f({"bundle": "AF_right"}, "how much AD in the right AF?")["bundle"] == "AF_right"
+    assert f({"bundle": "CC_1"}, "how much RD in CC_1?")["bundle"] == "CC_1"
+
+
+AT = ["Association_ArcuateFasciculusL", "Association_ArcuateFasciculusR", "Association_CingulumL_FrontalParietal",
+      "Association_CingulumR_FrontalParietal", "Association_CingulumL_Parahippocampal", "Association_FrontalAslantTractL",
+      "Association_FrontalAslantTractR", "ProjectionBrainstem_CorticospinalTractL", "ProjectionBrainstem_CorticospinalTractR",
+      "Commissure_CorpusCallosum_ForcepsMajor", "ProjectionBasalGanglia_FornixL", "ProjectionBasalGanglia_FornixR"]
+
+
+def test_autotrack_bundle_names():
+    from dmriplat.tract_cohort import partner
+    assert partner("Association_ArcuateFasciculusL") == "Association_ArcuateFasciculusR"
+    assert partner("Association_CingulumR_FrontalParietal") == "Association_CingulumL_FrontalParietal"
+    r = A.resolve_bundle
+    assert r("left arcuate", AT) == ("ok", "Association_ArcuateFasciculusL")
+    assert r("AF_left", AT) == ("ok", "Association_ArcuateFasciculusL")
+    assert r("AF", AT) == ("sides", ["Association_ArcuateFasciculusL", "Association_ArcuateFasciculusR"])
+    assert r("frontal aslant", AT, "show the right frontal aslant tract") == ("ok", "Association_FrontalAslantTractR")
+    assert r("forceps major", AT) == ("ok", "Commissure_CorpusCallosum_ForcepsMajor")
+    assert r("left pyramidal tract", AT) == ("ok", "ProjectionBrainstem_CorticospinalTractL")
+    kind, got = r("left cingulum", AT)
+    assert kind == "unknown" and "Association_CingulumL_FrontalParietal" in got     # several parts: the user picks
+    both = AT + ["AF_left", "AF_right"]
+    assert r("AF_left", both) == ("ok", "AF_left")                                     # TractSeg unless AutoTrack is asked
+    assert r("left arcuate", both, "FA of the left arcuate from AutoTrack") == ("ok", "Association_ArcuateFasciculusL")
+    assert r("Association_ArcuateFasciculusL", both) == ("ok", "Association_ArcuateFasciculusL")
+    assert r("fornix", both, "left fornix") == ("ok", "ProjectionBasalGanglia_FornixL")
+
+
+def test_bundle_said_autotrack():
+    f = A._bundle_said
+    b = "Association_ArcuateFasciculusL"
+    assert f({"bundle": b}, "FA of the left arcuate from AutoTrack")["bundle"] == b
+    assert f({"bundle": b}, "FA of Association_ArcuateFasciculusL")["bundle"] == b
+    assert f({"bundle": b}, "how much FA in this subject?")["bundle"] == "whole_brain"
+    got = f({"bundle": b}, "FA of the arcuate in autotrack")["bundle"]
+    assert A.resolve_bundle(got, AT)[0] == "sides"
+    assert f({"bundle": b}, "FA of the left AF from autotrack")["bundle"] == b
+
+
+def test_no_measure_named_means_fa(ws, monkeypatch):
+    monkeypatch.setattr(A, "study_names", lambda ws, rows=None: ({"AF_left", "AF_right"}, {"FA", "MD", "AD", "NODDI_NDI"}))
+    assert A.repair("get_measure", {"scan": "sub-001", "measure": "AD", "bundle": "AF"}, "the average of AF? (sub-001)", ws)[1]["measure"] == "FA"
+    assert A.repair("get_measure", {"scan": "sub-001", "measure": "NODDI_NDI", "bundle": "AF_left"}, "neurite density of left AF (sub-001)", ws)[1]["measure"] == "NODDI_NDI"
+    assert A.repair("get_measure", {"scan": "sub-001", "measure": "MD", "bundle": "AF_left"}, "mean diffusivity of left AF (sub-001)", ws)[1]["measure"] == "MD"
+
+
+def test_explain_question_recovered(ws):
+    assert A.repair("get_scan_summary", {"scan": "sub-001"}, "what is SIFT2? (sub-001)", ws) == ("explain_term", {"term": "SIFT2"})
+    assert A.repair("get_scan_summary", {"scan": "sub-001"}, "what is a rich club (sub-001)", ws) == ("explain_term", {"term": "rich club"})
+    assert A.repair("unknown", {}, "why do we need topup?", ws)[0] == "explain_term"
+    assert A.repair("get_scan_summary", {"scan": "sub-001"}, "what is wrong with sub-001", ws)[0] == "get_scan_summary"
+    assert A.repair("get_measure", {"scan": "sub-001", "measure": "NDS"}, "what does node strength mean (sub-001)", ws)[0] == "explain_term"
+
+
+def test_bundle_in_question():
+    both = AT + ["AF_left", "AF_right"]
+    q = "show left AF"
+    v = A.bundle_in_question("Association_AcuteFrontalGangliaL", q, both)
+    assert A.resolve_bundle(v, both, q) == ("ok", "AF_left")
+    q = "show the AutoTrack arcuate"
+    v = A.bundle_in_question("Association_ArcuateFasciculusL", q, both)
+    assert A.resolve_bundle(v, both, q)[0] == "sides"
+    q = "show the left cingulum from autotrack"
+    v = A.bundle_in_question("Association_CingulumL_FrontalParietal", q, both)
+    kind, got = A.resolve_bundle(v, both, q)
+    assert kind == "unknown" and len(got) == 2
+    q = "open Association_FrontalAslantTractR"
+    assert A.bundle_in_question("Association_FrontalAslantTractR", q, both) == "Association_FrontalAslantTractR"
+    both2 = both + ["UF_left", "UF_right"] + ["Association_UncinateFasciculusL", "Association_UncinateFasciculusR"]
+    q = "what is the FA of the left uncinate"
+    assert A.resolve_bundle(A.bundle_in_question("Association_UncinateFasciculusL", q, both2), both2, q) == ("ok", "UF_left")
+    q = "FA of the left uncinate from autotrack"
+    assert A.resolve_bundle(A.bundle_in_question("Association_UncinateFasciculusL", q, both2), both2, q) == ("ok", "Association_UncinateFasciculusL")
+    q = "show the frontal aslant on the right"
+    assert A.resolve_bundle(A.bundle_in_question("Association_FrontalAslantTractR", q, both2), both2, q) == ("ok", "Association_FrontalAslantTractR")

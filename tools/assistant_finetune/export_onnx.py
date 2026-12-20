@@ -10,7 +10,7 @@ everywhere halved the accuracy; this keeps it within one request in 60 of the fu
     python export_onnx.py MODEL_DIR OUT_FOLDER        # → OUT_FOLDER/{model.onnx, tokenizer.json, config.json, README.txt}
     python export_onnx.py MODEL_DIR OUT_FOLDER --zip  # and OUT_FOLDER.zip, for dmri-models install assistant --from
 """
-import json, sys
+import json, os, sys
 import torch, torch.nn as nn
 
 
@@ -112,7 +112,8 @@ def package(path, folder, make_zip=False):
     json.dump({"num_hidden_layers": cfg["num_hidden_layers"], "num_key_value_heads": cfg["num_key_value_heads"],
                "head_dim": cfg["hidden_size"] // cfg["num_attention_heads"], "eos_token_id": cfg["eos_token_id"],
                "base_model": "ibm-granite/granite-4.0-350m", "license": "Apache-2.0",
-               "fine_tuned_for": "dmriplat assistant tools (tools/assistant_finetune)"},
+               "fine_tuned_for": "dmriplat assistant tools (tools/assistant_finetune)",
+               "model_version": int(os.environ.get("MODEL_VERSION", "2"))},
               open(os.path.join(folder, "config.json"), "w"), indent=1)
     open(os.path.join(folder, "README.txt"), "w").write(
         "dmriplat assistant model: IBM Granite 4.0 350M (Apache License 2.0, (c) IBM), fine-tuned with LoRA on\n"

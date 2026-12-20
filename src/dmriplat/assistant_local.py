@@ -20,11 +20,23 @@ import numpy as np
 _CACHE: dict = {}
 
 
-RELEASE = "https://github.com/mohammadhadiaarabi/dmriplat/releases/download/v0.31.0/"
+RELEASE = "https://github.com/mohammadhadiaarabi/dmriplat/releases/download/v0.32.0/"
 ASSISTANT_FILES = [   # the model in two pieces (GitHub release assets), with their SHA-256
-    ("dmriplat-assistant-1-part1.zip", "0264f7f214300691dfc26e1bee06d8b46419aef18a3e4c8f26d0f227a23636b2"),
-    ("dmriplat-assistant-1-part2.zip", "09d17f1f133a5f89af6c2a31b9fe0c5bc7f9280ab60079915b3fc14b92f5dea6"),
+    ("dmriplat-assistant-2-part1.zip", "25dc64648214713d201fcc53901546af0cee6523b8cbaea0e6c4e0e6b42dda06"),
+    ("dmriplat-assistant-2-part2.zip", "e69e94660d14462cd3e40444c6a4db04f940afc008967fb71b4fdf7bbacd07ae"),
 ]
+
+
+MODEL_VERSION = 2          # the model this dmriplat ships (config.json "model_version"; the first had none)
+
+
+def installed_version(path=None) -> int:
+    """Version of the installed model (0: none)."""
+    d = Path(path) if path else model_dir()
+    try:
+        return int(json.loads((d / "config.json").read_text(encoding="utf-8")).get("model_version", 1))
+    except (OSError, ValueError):
+        return 0
 
 
 def model_dir() -> Path:

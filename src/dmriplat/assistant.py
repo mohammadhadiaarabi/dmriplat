@@ -61,10 +61,11 @@ MODEL_NAME = "dmriplat assistant (Granite 4 350M, fine-tuned)"
 
 def status(ws=None) -> dict:
     """Whether the built-in model is installed, and where."""
-    from .assistant_local import available, model_dir
+    from .assistant_local import MODEL_VERSION, available, installed_version, model_dir
     ok = available()
-    return {"model": MODEL_NAME, "installed": ok, "model_dir": str(model_dir()),
-            "install": "dmri-models install assistant"}
+    v = installed_version() if ok else 0
+    return {"model": MODEL_NAME, "installed": ok, "model_dir": str(model_dir()), "version": v,
+            "update": bool(ok and v < MODEL_VERSION), "install": "dmri-models install assistant"}
 
 
 # ----------------------------------------------------------------------------- study context and tools
@@ -100,12 +101,96 @@ def study_names(ws, rows=None) -> tuple:
     return bundles, maps
 
 
+AT_SIDE = re.compile(r"(?<=[a-z])([LR])(?=$|_)")
+AT_SYN = {"pyramidal": "corticospinal", "fascicle": "fasciculus", "fasciculi": "fasciculus", "cingulate": "cingulum",
+          "callosal": "callosum", "arcuate": "arcuate", "aslant": "aslant"}
+
+
+def at_parts(name: str):
+    """An AutoTrack bundle name → (its words, side 'L'/'R' or None):
+    'Association_ArcuateFasciculusL' → ({'arcuate', 'fasciculus'}, 'L')."""
+    rest = name.split("_", 1)[1] if re.match(r"^(Association|Commissure|Projection\w*|Cerebellum)_", name) else name
+    m = AT_SIDE.search(rest)
+    side = m.group(1) if m else None
+    if m:
+        rest = rest[:m.start()] + rest[m.end():]
+    words = {w.lower() for w in re.findall(r"[A-Z]?[a-z]+|\d+", rest)}
+    return words, side
+
+
+def is_autotrack(name: str) -> bool:
+    return bool(re.match(r"^(Association|Commissure|Projection\w*|Cerebellum)_[A-Z]", name))
+
+
+def _resolve_autotrack(name: str, bundles, text: str):
+    """A bundle asked for in words or by its TractSeg abbreviation, among AutoTrack's bundles
+    ("left arcuate" → Association_ArcuateFasciculusL)."""
+    from .glossary import BUNDLES
+    at = [x for x in bundles if is_autotrack(x)]
+    if not at:
+        return None
+    q = re.sub(r"_(left|right|l|r)$", "", str(name), flags=re.I)
+    words = {AT_SYN.get(w, w) for w in re.findall(r"[a-z]+|\d+", q.lower())}
+    if q.upper() in {k.upper() for k in BUNDLES}:                      # "AF" → arcuate fascicle
+        full = next(v for k, v in BUNDLES.items() if k.upper() == q.upper())
+        words = {AT_SYN.get(w, w) for w in re.findall(r"[a-z]+", full.lower().split("—")[0].split("(")[0])}
+    words -= {"the", "of", "and", "tract", "tracts", "bundle", "bundles", "fiber", "fibers", "fibre", "fibres", "left", "right",
+              "autotrack", "auto", "track", "atlas", "dsi", "studio", "from", "in", "l", "r"}
+    if not words:
+        return None
+    hits = [x for x in at if words <= {AT_SYN.get(w, w) for w in at_parts(x)[0]}]
+    if not hits:
+        return None
+    said, nm = (text or "").lower(), str(name).lower()
+    side = "L" if re.search(r"\bleft\b", nm + " " + said) or re.search(r"_(l|left)$", nm) else \
+        "R" if re.search(r"\bright\b", nm + " " + said) or re.search(r"_(r|right)$", nm) else None
+    if side:
+        hits = [x for x in hits if at_parts(x)[1] in (side, None)] or hits
+    if len(hits) == 1:
+        return "ok", hits[0]
+    bases = {(frozenset(at_parts(x)[0])) for x in hits}
+    if len(bases) == 1 and len(hits) == 2:
+        return "sides", sorted(hits, key=lambda x: at_parts(x)[1] != "L")
+    return "unknown", sorted(hits)[:6]
+
+
+def bundle_in_question(val: str, question: str, bundles) -> str:
+    """The model's bundle checked against the question's words: an AutoTrack name keeps only the
+    parts the question says (so dmriplat asks for a side or a part not said), and a name the model
+    made up is replaced by the bundle the question names ("show left AF")."""
+    from .glossary import BUNDLES
+    qn = _norm(question)
+    if _norm(val) in qn:
+        return val
+    qw = {AT_SYN.get(w, w) for w in re.findall(r"[a-z]+|\d+", question.lower())}
+    side = " left" if re.search(r"\bleft\b", question, re.I) else " right" if re.search(r"\bright\b", question, re.I) else ""
+    if is_autotrack(val):
+        words, _ = at_parts(val)
+        said = {AT_SYN.get(w, w) for w in words} & qw
+        if said - {"fasciculus", "tract"}:
+            at = re.search(r"auto\s*track", question, re.I) or all(is_autotrack(x) for x in bundles)
+            return ("autotrack " if at else "") + " ".join(sorted(said)) + side   # TractSeg's, unless AutoTrack is asked
+    elif {_norm(x) for x in bundles} & {_norm(val)}:
+        return val
+    for x in sorted(bundles, key=len, reverse=True):                 # a study bundle named as such
+        if len(x) > 3 and _norm(x) in qn:
+            return x
+    for k in sorted(BUNDLES, key=len, reverse=True):                 # an abbreviation: "left AF"
+        if re.search(r"(?<![A-Za-z])" + re.escape(k) + r"(?![a-z])", question):
+            return k                                                  # the side is read from the question
+    return val
+
+
 def resolve_bundle(name: str, bundles, text: str = ""):
     """A bundle the user named → ("ok", name) | ("sides", [left, right]) | ("unknown", suggestions).
     "AF" names two bundles (AF_left, AF_right): the side is taken from the question if it says
     left or right, otherwise the user is asked."""
     from .glossary import BUNDLES
     b = {_norm(x): x for x in bundles}
+    if _norm(name) not in b and (re.search(r"auto\s*track", f"{name} {text}", re.I) or not any(not is_autotrack(x) for x in bundles)):
+        got = _resolve_autotrack(name, bundles, text)              # asked for AutoTrack's bundle
+        if got:
+            return got
     name = re.sub(r"\b(fibers?|fibres?|bundles?|tracts?|of|the|map)\b", " ", str(name), flags=re.I).strip() or str(name)
     n = _norm(name)
     if n in b:
@@ -129,6 +214,9 @@ def resolve_bundle(name: str, bundles, text: str = ""):
         return ("sides", sides[:2]) if len(sides) >= 2 else ("ok", sides[0])
     if _norm(base) in b:
         return "ok", b[_norm(base)]
+    got = _resolve_autotrack(name, bundles, text)                  # only AutoTrack has it (aslant, fornix…)
+    if got:
+        return got
     sugg = [x for x in sorted(bundles) if n[:2] and _norm(x).startswith(n[:2])][:6]
     return "unknown", sugg
 
@@ -261,12 +349,12 @@ def _explain(term: str) -> dict:
     for k, v in BUNDLES.items():
         if _norm(k) == n or _norm(v) == n:
             return {"term": k, "what": v}
-    for k, v in STEPS.items():
-        if _norm(k) == n or n in _norm(k):
-            return {"term": t, "what": v}
     for k, v in EXTRA_TERMS.items():
         if _norm(k) == n or n in [_norm(a) for a in v[0]]:
             return {"term": k, "what": v[1]}
+    for k, v in STEPS.items():
+        if _norm(k) == n or n in _norm(k):
+            return {"term": t, "what": v}
     for k, e in MAPS.items():                     # looser: the term inside a map's name
         if n and n in _norm(e.get("name", "")):
             return {"term": k, **{x: e[x] for x in ("name", "what", "reading") if x in e}}
@@ -300,6 +388,10 @@ EXTRA_TERMS = {
     "connectome": (["connectivity matrix", "structural connectome"], "A table of how strongly every pair of brain "
                    "regions is connected by streamlines, from an atlas and whole-brain tractography."),
 }
+
+from .terms import TERMS as _TERMS  # noqa: E402
+for _k, _v in _TERMS.items():                     # new terms; for known ones, their other names too
+    EXTRA_TERMS[_k] = (EXTRA_TERMS[_k][0] + _v[0], EXTRA_TERMS[_k][1]) if _k in EXTRA_TERMS else _v
 
 
 # ----------------------------------------------------------------------------- proposals (need approval)
@@ -401,6 +493,54 @@ def _call_model(messages: list) -> dict:
 RUN_WORDS = re.compile(r"\b(run|process|preprocess|analy[sz]e|analysis|reprocess)\b", re.I)
 
 
+def named_measure(question: str, maps) -> str | None:
+    """The one measure the question names, by abbreviation ("FA") or full name ("mean diffusivity"),
+    or None. "mean" alone is not MD: "how much mean of FA" names FA."""
+    from .glossary import MAPS
+    found = set()
+    for k in set(maps) | {"FA", "MD", "AD", "RD"}:
+        full = (MAPS.get(k) or {}).get("name", "").split(" (")[0]
+        if re.search(r"(?<![A-Za-z0-9])" + re.escape(k) + r"(?![A-Za-z0-9])", question, re.I) or \
+                (len(full) > 6 and full.lower() in question.lower()):
+            found.add(k)
+    found = {k for k in found if not any(k != o and k in o for o in found)}   # "MK" inside "DKI MK"
+    return found.pop() if len(found) == 1 else None
+
+
+def _bundle_said(args: dict, question: str) -> dict:
+    """Keep the model's bundle only as far as the question names it: no bundle named → the whole
+    brain ("how much FA in this subject?"); a bundle named without a side → the bundle without its
+    side, so dmriplat asks which ("how much is the FA of AF?")."""
+    from .glossary import BUNDLES
+    b = str(args.get("bundle") or "")
+    if not b or _norm(b) in ("wholebrain", "brain"):
+        return args
+    q, qn = question.lower(), _norm(question)
+    if is_autotrack(b):                                   # AutoTrack's long names
+        if _norm(b) in qn:
+            return args
+        words, side = at_parts(b)
+        said = {w for w in words if len(w) > 3 and w not in ("fasciculus", "tract")} & set(re.findall(r"[a-z]+", q))
+        if not said and not (words & set(re.findall(r"[a-z]+", q))):
+            abbrev = any(set(re.findall(r"[a-z]+", v.lower().split("—")[0])) & words - {"fasciculus", "fascicle", "tract"}
+                         for k, v in BUNDLES.items() if re.search(r"(?<![A-Za-z])" + re.escape(k) + r"(?![a-z])", question))
+            return args if abbrev else {**args, "bundle": "whole_brain"}
+        if side and not re.search(r"\b(left|right)\b", q):
+            return {**args, "bundle": "autotrack " + " ".join(sorted(words))}
+        return args
+    base = re.sub(r"_(left|right|l|r)$", "", b, flags=re.I)
+    full = re.findall(r"[a-z]+", (BUNDLES.get(base) or "").lower().split("—")[0].split("(")[0])
+    kw = set(full) - {"fascicle", "fasciculus", "tract", "radiation", "the", "of", "and"}
+    words = set(re.findall(r"[a-z]+", q))
+    named = _norm(b) in qn or re.search(r"(?<![A-Za-z0-9])" + re.escape(base) + r"(?![A-Za-z0-9])", question, re.I) \
+        or (kw and kw <= words)
+    if not named:
+        return {**args, "bundle": "whole_brain"}
+    if base != b and _norm(b) not in qn and not re.search(r"\b(left|right)\b", q):
+        return {**args, "bundle": base}
+    return args
+
+
 def repair(name: str, args: dict, question: str, ws) -> tuple:
     """Fix what a small model often gets wrong, using the question's own words:
     a request to run/process scans the model did not map to a tool; a bundle given as the measure;
@@ -415,6 +555,22 @@ def repair(name: str, args: dict, question: str, ws) -> tuple:
         name, args = "run_pipeline", {"scans": named or ["all"]}
     if name == "run_pipeline" and no_pre:
         args["preprocessing"] = False
+    odd_measure = name == "get_measure" and _norm(args.get("measure", "")) not in \
+        {_norm(x) for x in study_names(ws, rows)[1] | {"FA", "MD", "AD", "RD"}}
+    if odd_measure or name not in ("explain_term", "get_measure", "open_viewer", "plot_tract_profile", "run_pipeline",
+                                   "export_study", "list_scans"):
+        m = re.match(r"^\s*(what('s| is| are| does)?( an?| the)?|explain|define|tell me about|meaning of|what do you mean by|"
+                     r"why do we need|how does)\s+(.+?)(\s+(mean|means|work|works|do|used for))?\s*\??\s*(\([^)]*\))?\s*\??$",
+                     question, re.I)
+        if m and "error" not in _explain(m.group(4)):          # "what is SIFT2?" read as a scan question
+            name, args = "explain_term", {"term": m.group(4)}
+    if name in ("get_measure", "plot_tract_profile") and args.get("measure"):
+        said = named_measure(question, study_names(ws, rows)[1])
+        if said and _norm(said) != _norm(args["measure"]):            # "how much mean of FA" → FA, not MD
+            args["measure"] = said
+        elif not said and str(args["measure"]).upper() in ("AD", "MD", "RD") and \
+                not re.search(r"(?<![A-Za-z])" + args["measure"] + r"(?![A-Za-z])|diffusivity", question, re.I):
+            args["measure"] = "FA"             # none named ("the average of AF?" read as AD/MD): FA
     if name == "get_measure":
         m = str(args.get("measure", ""))
         bundles, maps = study_names(ws, rows)
@@ -424,6 +580,7 @@ def repair(name: str, args: dict, question: str, ws) -> tuple:
                 args["bundle"] = m
             args["measure"] = "FA"
         args = {k: v for k, v in args.items() if k in ("scan", "measure", "bundle")}
+        args = _bundle_said(args, question)
     if name == "plot_tract_profile":
         q = question.lower()
         if args.get("view") == "asym" and not re.search(r"asymmetr|lateral|one side|higher on", q):
@@ -575,6 +732,7 @@ def chat(ws, history: list, selected: str | None = None) -> dict:
             is_map = name == "open_viewer" and (_norm(val).removesuffix("map") in {_norm(m) for m in maps | {"FA", "MD", "AD", "RD"}})
             bundles, _ = study_names(ws)
             if val and bundles and not is_map and _norm(val) not in ("wholebrain", "brain"):
+                val = bundle_in_question(val, question, bundles)
                 kind, got = resolve_bundle(val, bundles, history[-1].get("content", "") if history else "")
                 if kind == "ok":
                     args[key] = got
@@ -582,6 +740,9 @@ def chat(ws, history: list, selected: str | None = None) -> dict:
                     args.update({key: got[0], "view": "lr"})          # both sides, side by side
                 elif kind == "sides":
                     new.append({"role": "assistant", "content": f"Which side: {got[0]} or {got[1]}?"})
+                    break
+                elif got and val.startswith("autotrack "):                # several AutoTrack parts match
+                    new.append({"role": "assistant", "content": "AutoTrack has several: " + ", ".join(got) + ". Which one?"})
                     break
                 else:
                     new.append({"role": "assistant", "content": f"I don't know a bundle called “{val}” in this study"

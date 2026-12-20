@@ -26,10 +26,27 @@ tool for refusals and questions):
 
 | model | held-out, round-1 test (English, 265) | held-out, round-3 test (English, 298) | 16 typical | per answer |
 |---|---|---|---|---|
-| round 2, packaged (8-bit) — **shipped** (`dmriplat-assistant-1`) | 245 (92 %) | 280 (94 %) | 16 | 1.4 s |
+| round 2, packaged (8-bit) (`dmriplat-assistant-1`, dmriplat 0.31) | 245 (92 %) | 280 (94 %) | 16 | 1.4 s |
 | round 3 (English-only data), packaged | 230 (87 %) | 274 (92 %) | 15 | 1.4 s |
 | round 1, full precision (all languages, 293) | 257 / 293 (88 %) | – | 16 | 2.6 s |
 | Granite 4 350M, not fine-tuned (all languages, 293) | 98 / 293 (33 %) | – | 9 | 4.6 s |
+
+**Round 4 — shipped (`dmriplat-assistant-2`, dmriplat 0.32).** Trained further from round 2 on 3,000
+examples, 60 % of them new (`ROUND4=0.6 python gen.py`): many more wordings of a value request
+("how much", "what's", "give me", "mean"/"average", "this subject" with the selected scan named
+after the question as dmriplat does, typos, lowercase), bundles with and without a side, requests to
+analyse without preprocessing, AutoTrack's bundle names (`Association_ArcuateFasciculusL`…, alone or
+beside TractSeg's) and the ~75 terms of `src/dmriplat/terms.py`. 134 min on 2 CPU cores.
+
+| test | round 2 | round 4 |
+|---|---|---|
+| round-3 test (298, old wordings) | 280 (94 %) packaged | 291 (98 %) full precision |
+| round-4 test (400, new held-out wordings, AutoTrack, terms) | – | 392 (98 %) full precision; 147 / 150 packaged |
+| 30 real questions (from use on a real workspace, plus AutoTrack and terms) | 17 (57 %) full precision | 28 full precision; 29 (97 %) packaged |
+
+The real questions are scored on the model alone; inside dmriplat, the checks in `assistant.py`
+(`repair`, `bundle_in_question`, `resolve_bundle`) fix the remaining ones (a made-up AutoTrack prefix,
+a measure not named).
 
 Round 3 (English only, more clarifying-question and wording examples) did not beat round 2:
 differences of a few per cent are within what separate training runs give. Remaining errors are

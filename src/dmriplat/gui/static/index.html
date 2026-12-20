@@ -484,7 +484,7 @@ async function asStatus() {
   const ok = !!AS.st.installed;
   $('#asDot').style.background = ok ? 'var(--ok)' : 'var(--bad)';
   $('#asDot').title = ok ? 'model ready' : 'model not installed';
-  $('#asModel').textContent = ok ? 'built-in model' : '';
+  $('#asModel').textContent = ok ? 'built-in model' + (AS.st.update ? ' (a better model is available: dmri-models install assistant, then restart dmriplat)' : '') : '';
   return ok;
 }
 function asSetup() {

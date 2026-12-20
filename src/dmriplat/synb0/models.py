@@ -184,8 +184,11 @@ def main(argv=None) -> int:
         from ..t1_parcellation import available as bc_ok
         print(f"T1 parcellation (BrainChop, for the dk-t1 atlas): "
               f"{'installed' if bc_ok() else 'not installed (optional: dmri-models install brainchop)'}")
-        from ..assistant_local import available as as_ok, model_dir as as_dir
-        print(f"assistant model (built-in, ONNX): {'installed' if as_ok() else 'not installed (optional: dmri-models install assistant)'} ({as_dir()})")
+        from ..assistant_local import MODEL_VERSION, available as as_ok, installed_version, model_dir as as_dir
+        v = installed_version() if as_ok() else 0
+        state = (f"installed (version {v})" + (f"; version {MODEL_VERSION} available: dmri-models install assistant" if v < MODEL_VERSION else "")
+                 if v else "not installed (optional: dmri-models install assistant)")
+        print(f"assistant model (built-in, ONNX): {state} ({as_dir()})")
         from ..surface_atlas import find_topofit
         print(f"cortical surfaces (TopoFit): {find_topofit() or 'not installed (optional: Neurodesk TopoFit standalone release)'}")
         return 0

@@ -16,6 +16,8 @@ MNI axis (left → right, posterior → anterior or inferior → superior; dmrip
 
 from __future__ import annotations
 
+import re
+
 import json
 import math
 from pathlib import Path
@@ -132,6 +134,9 @@ def partner(bundle: str) -> str | None:
     for a, b in (("_left", "_right"), ("_right", "_left"), ("_L", "_R"), ("_R", "_L")):
         if bundle.endswith(a):
             return bundle[: -len(a)] + b
+    m = re.search(r"(?<=[a-z])([LR])(?=$|_)", bundle)      # AutoTrack: ArcuateFasciculusL, CingulumL_FrontalParietal
+    if m:
+        return bundle[:m.start()] + {"L": "R", "R": "L"}[m.group(1)] + bundle[m.end():]
     return None
 
 

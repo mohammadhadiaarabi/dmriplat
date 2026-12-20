@@ -2,6 +2,21 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.32.0
+
+Assistant: a better built-in model (round 4), AutoTrack names, and many more diffusion MRI terms.
+
+- New built-in model (`dmriplat-assistant-2`; 29 of 30 real questions right, against 17 for the first model; 98 % on 400 new held-out wordings), trained further on 3,000 more examples: many more wordings of the same request (“how much”, “what's”, “give me”, “mean”/“average”, “this subject”, typos, no question mark), bundles named with or without a side, requests to analyse without preprocessing, AutoTrack's bundle names and the new glossary terms. Install it with `dmri-models install assistant`, then restart dmriplat; until then the first model keeps working and the assistant panel says a better one is available.
+- AutoTrack bundles: “the left arcuate from AutoTrack”, “AutoTrack's frontal aslant”, “forceps major” or the name itself (`Association_ArcuateFasciculusL`) find AutoTrack's bundle; in a study with both, TractSeg's is used unless AutoTrack is named. Left/right views in the Tracts tab now pair AutoTrack bundles too (`…FasciculusL` ↔ `…FasciculusR`).
+- Questions like “what is SIFT2?” are answered from the glossary even when the model reads them as a question about the scan.
+- About 75 new glossary entries the assistant can explain: acquisition (shells, phase encoding, readout time, multiband), preprocessing (topup, eddy, outlier slices, slice-to-volume, gradient flips), models (tensor, ODF, response function, multi-tissue CSD, GQI/QA, fixels), tractography (deterministic and probabilistic, seeding, stopping criteria, ACT, SIFT2, TractSeg, AutoTrack, Markov), connectomics (parcellation, nodes, edges, strength, efficiency, modularity, rich club) and analysis (TBSS, voxel-based and ROI analysis, harmonization, covariates, multiple comparisons, effect size, normative modelling).
+
+More ways to ask for a value:
+
+- “How much …” questions work like “What is …”: “how much mean of FA value in AF_right?”, “how much MD in CST_left?”, “how much FA in this subject?”.
+- The measure named in the question is used even when the model picks another one: “mean” alone no longer turns FA into MD (mean diffusivity); “mean diffusivity”, “radial diffusivity” and the other full names are understood.
+- A bundle is used only when the question names it: “how much FA in this subject?” gives the whole-brain value, and a bundle named without a side (“the FA of AF”, “FA in CST”) asks which side instead of silently picking the left one.
+
 ## 0.31.3
 
 - Preprocessing is now optional for a scan that was already processed: **Skip preprocessing** in the Run tab's simple options, and **Already preprocessed here** in guided mode, run only the chosen analysis steps on the scan's existing `PREPROCESSED` data, in the same output folder. The earlier preprocessing records (motion, outliers) stay in `pipeline.json`, so the QC tables keep them. A scan never preprocessed fails with a clear message.
