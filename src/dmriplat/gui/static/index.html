@@ -544,7 +544,10 @@ async function asTurn() {
   AS.busy = false; asRender();
 }
 async function asAct(a) {
-  if (a.action === 'plot_tract_profile') {
+  if (a.action === 'open_tab') {
+    if (a.scan && a.scan !== SEL) await selectSubject(a.scan);
+    showTab(a.tab);
+  } else if (a.action === 'plot_tract_profile') {
     Object.assign(TR, {bundle: a.bundle || TR.bundle, metric: a.metric || TR.metric, by: a.group_by || '', view: a.view || 'bundle'});
     showTab('tracts');
   } else if (a.action === 'open_viewer' && a.scan) {

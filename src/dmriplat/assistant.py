@@ -729,6 +729,31 @@ def with_scan(question: str, rows, selected=None) -> str:
     return question
 
 
+TABS = [   # "show the connectome" opens a GUI tab: (tab, words, name on screen)
+    ("connectome", r"connectom|connectivity", "Connectome"),
+    ("qa", r"\bqa\b|\bqc\b|quality (report|check)", "QA report"),
+    ("jobs", r"\bjobs?\b|progress|queue", "Jobs"),
+    ("bundles", r"^(all |the |segmented |every )*(bundles|tracts)( list| tab)?$", "Bundles"),
+    ("study", r"^(the )?study( tab| table)?$|all (the )?(scans|subjects) (table|list)", "Study"),
+    ("export", r"export (tab|page)", "Export"),
+]
+
+
+def tab_request(question: str):
+    """A request to show a whole tab ("show connectome", "open the QA report") → (tab, label) or None."""
+    q = re.sub(r"\s*\([^)]*\)\s*$", "", question.strip()).rstrip("?.! ")
+    m = re.match(r"^(please |can you |could you )?(show|open|display|see|view|go to)( me)?\s+(.*)$", q, re.I)
+    if not m:
+        return None
+    rest = m.group(4).strip().lower()
+    rest = re.sub(r"^(the|a|my)\s+", "", rest)
+    rest = re.sub(r"\s+(of|for)\s+(this|the|that)\s+(subject|scan)$", "", rest)
+    for tab, rx, label in TABS:
+        if re.search(rx, rest, re.I) and not re.search(r"\b[A-Z]{2,4}_(left|right)\b", m.group(4)):
+            return tab, label
+    return None
+
+
 def chat(ws, history: list, selected: str | None = None) -> dict:
     """Continue the conversation. ``history``: [{"role": "user"|"assistant"|"tool", ...}] as the
     GUI keeps it. Returns {"messages": new messages to append, "actions": GUI actions,
@@ -741,6 +766,15 @@ def chat(ws, history: list, selected: str | None = None) -> dict:
     msgs = [{"role": "system", "content": SYSTEM + context(ws)}] + cur
     new, actions = [], []
     t0 = time.time()
+    last = next((m["content"] for m in reversed(cur) if m.get("role") == "user"), "")
+    tab = tab_request(last)
+    if tab:                                                 # a whole tab: no model needed
+        rows = _rows(ws)["rows"]
+        sc = next((r["scan"] for r in rows if _norm(r["scan"]) in _norm(last)), None) or selected
+        actions.append({"action": "open_tab", "tab": tab[0], "scan": sc})
+        new.append({"role": "assistant", "content": f"Opening the {tab[1]} tab" + (f" for {sc}." if sc and tab[0] in
+                    ("connectome", "qa", "bundles") else ".")})
+        return {"messages": new, "actions": actions, "proposal": None, "seconds": round(time.time() - t0, 1)}
     for _ in range(MAX_ROUNDS):
         out = _call_model(msgs + new)
         calls = out["tool_calls"]

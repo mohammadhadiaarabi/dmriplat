@@ -2,6 +2,10 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.32.2
+
+- Assistant: “show connectome” (or the connectivity matrix, the QA report, all bundles, the jobs, the study table) opens that tab for the selected scan, instead of looking for a bundle called “connectome”.
+
 ## 0.32.1
 
 Assistant fixes from use on a real workspace.

@@ -406,3 +406,23 @@ def test_connectome_on_processed_scan_skips_preprocessing(ws):
     assert a["steps"] == ["connectome"] and a["preprocessing"] is False
     n, a = A.repair("run_pipeline", {"scans": ["sub-001"]}, "preprocess again and run connectome (sub-001)", ws)
     assert "preprocessing" not in a
+
+
+def test_tab_requests():
+    t = A.tab_request
+    assert t("show connectome (sub-001)") == ("connectome", "Connectome")
+    assert t("can you show the connectivity matrix?") == ("connectome", "Connectome")
+    assert t("open the QA report of this subject") == ("qa", "QA report")
+    assert t("show all bundles") == ("bundles", "Bundles")
+    assert t("show jobs") == ("jobs", "Jobs")
+    assert t("show bundle of AF") is None
+    assert t("show left AF") is None
+    assert t("show the FA map") is None
+    assert t("what is a connectome") is None
+
+
+def test_show_connectome_opens_tab(ws, monkeypatch):
+    monkeypatch.setattr(A, "_call_model", lambda m: (_ for _ in ()).throw(AssertionError("no model needed")))
+    r = A.chat(ws, [{"role": "user", "content": "show connectome"}], selected="sub-002")
+    assert r["actions"] == [{"action": "open_tab", "tab": "connectome", "scan": "sub-002"}]
+    assert r["messages"][-1]["content"] == "Opening the Connectome tab for sub-002."
