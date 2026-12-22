@@ -241,6 +241,15 @@ def run_export(ws, req: dict, status_path: Path) -> None:
     threading.Thread(target=work, daemon=True).start()
 
 
+def preprocessed_series(out_dir):
+    """(dwi, bval, bvec) of a scan's preprocessed series, or None."""
+    for f in sorted(Path(out_dir).glob("PREPROCESSED/*_preproc.nii.gz")):
+        stem = str(f)[: -len(".nii.gz")]
+        if Path(stem + ".bval").exists() and Path(stem + ".bvec").exists():
+            return str(f), stem + ".bval", stem + ".bvec"
+    return None
+
+
 def workflow_args(s: dict, opt: dict, out: Path) -> list:
     """A job whose options carry a workflow (modules): written to the output folder and run with
     dmri-workflow (which resumes unchanged steps)."""
@@ -256,7 +265,6 @@ def workflow_args(s: dict, opt: dict, out: Path) -> list:
             ("fieldmap", "--fieldmap"), ("fieldmap_magnitude", "--fieldmap-magnitude"), ("freesurfer", "--freesurfer-dir"))
     dwi = s["dwi"]
     if opt.get("input") == "preprocessed" or opt.get("skip_preproc"):   # analysis only: the scan's own preprocessed series
-        from ..assistant import preprocessed_series
         pre = preprocessed_series(out)
         if pre is None:
             raise ValueError("no preprocessed series in " + str(out))
@@ -779,9 +787,6 @@ class Handler(BaseHTTPRequestHandler):
             if api == ["fetch"]:
                 f = self.ws.root / "fetch_status.json"
                 return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
-            if api == ["assistant", "status"]:  # built-in model installed?
-                from ..assistant import status as assistant_status
-                return self._json(assistant_status(self.ws))
             if api == ["export"]:  # progress of the running export, or the last one
                 f = self.ws.root / "export_status.json"
                 return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
@@ -1063,32 +1068,6 @@ class Handler(BaseHTTPRequestHandler):
                                                    body.get("note", ""), body.get("reviewer", "")))
                 except KeyError:
                     return self._err(404, "no such scan")
-            if api == ["assistant", "chat"]:
-                from ..assistant import chat
-                try:
-                    return self._json(chat(self.ws, body.get("history") or [], body.get("selected")))
-                except Exception as exc:  # model server down, bad answer: shown in the chat
-                    return self._err(502, f"the assistant could not answer: {exc}")
-            if api == ["assistant", "approve"]:   # the user clicked Approve on a proposed action
-                from ..assistant import execute_action
-                try:
-                    plan = execute_action(self.ws, body.get("tool", ""), body.get("request") or {})
-                except ValueError as exc:
-                    return self._err(400, str(exc))
-                if "queue" in plan:
-                    created = []
-                    for sid in plan["queue"]["subjects"]:
-                        jid = uuid.uuid4().hex[:10]
-                        job = {"id": jid, "subject": sid, "options": plan["queue"]["options"], "status": "queued",
-                               "created": time.time(), "by": "assistant (approved)"}
-                        self.ws.update(lambda d: d["jobs"].__setitem__(jid, job))
-                        created.append(sid)
-                    return self._json({"queued": created, "missing": plan.get("missing", [])})
-                st = self.ws.root / "export_status.json"
-                if st.exists() and json.loads(st.read_text(encoding="utf-8")).get("running"):
-                    return self._err(409, "an export is already running")
-                run_export(self.ws, plan["export"], st)
-                return self._json({"export_started": True, "folder": str(self.ws.root / "export")})
             if api == ["export"]:
                 st = self.ws.root / "export_status.json"
                 if st.exists() and json.loads(st.read_text(encoding="utf-8")).get("running"):

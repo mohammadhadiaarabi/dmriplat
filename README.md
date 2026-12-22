@@ -88,11 +88,6 @@ The **Tracts** tab shows a bundle across the whole study: every scan's profile a
 each group's average with a 95 % band, left vs right and asymmetry, the tract's course in 3D,
 and figures to save (SVG, PNG). On the command line: `dmri-tractometry cohort`.
 
-The **Ask** button opens an assistant: ask about your study in plain words ("Which scans need
-review?", "Plot FA along the left arcuate by group"). It uses a small language model trained for
-dmriplat that runs on your computer (`dmri-models install assistant`, 0.5 GB) and dmriplat's own
-functions; nothing runs without your approval.
-
 ## New to diffusion MRI? The guided mode
 
 You do not need to know the methods to build a pipeline. **Run pipeline → Guided** asks three

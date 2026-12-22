@@ -2,6 +2,14 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.33.0
+
+A lighter dmriplat: the assistant is removed.
+
+- The **Ask** button, its language model (`dmri-models install assistant`) and the `assistant` extra are gone. Everything it did is in the tabs: Study (quality, decisions), Viewer (maps with their explanations), Bundles, Tracts, Connectome, Run and Export.
+- An assistant model installed earlier is no longer used; delete `~/.dmriplat/models/assistant` to free about 0.46 GB.
+- Processing, results and file formats are unchanged. “Skip preprocessing” stays in the Run tab.
+
 ## 0.32.3
 
 - Assistant: questions about a scan's connectome (“which atlas was used?”, “how many streamlines?”, “what is the modularity of the connectome?”) are answered from its `CONNECTOME/connectome.json`: atlases with their number of regions, tracking, SIFT2, and the graph measures asked for. Before, “which atlas used?” gave the quality summary and “Which atlas did you use for the connectome analysis?” proposed running it.

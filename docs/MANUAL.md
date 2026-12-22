@@ -695,36 +695,6 @@ dmri-tractometry cohort ~/dmriplat_workspace --bundle AF_left --metric FA --by g
 dmri-tractometry cohort ~/dmriplat_workspace --bundle CST_left --metric MD --view lr -o cst.svg --csv cst.csv
 ```
 
-## The assistant (Ask button)
-
-A chat panel, on every tab, that answers questions about the study in plain English and uses
-dmriplat's own functions: list scans by status, read a scan's quality summary, look up a measure
-(with the study's mean and SD for comparison), explain a term from dmriplat's glossary, open a
-map in the viewer, plot a tract profile across the study, and propose processing or an export.
-
-* **Its own model, on the user's computer.** IBM Granite 4 350M (Apache 2.0) fine-tuned only on
-  dmriplat's tools, run with ONNX Runtime inside dmriplat: `dmri-models install assistant`
-  (downloaded from the dmriplat GitHub release and checked by SHA-256: about 0.43 GB; 0.46 GB installed; ~1 GB of memory, 1–3 s per answer on a laptop CPU). No model server, no
-  internet.
-* **The model chooses, dmriplat answers.** The model is told the study (scan names, participant
-  columns, bundles, maps) and decides which function to use with which arguments; the answer is
-  then written by dmriplat from the result — numbers copied from the data, explanations copied
-  from the glossary — so the model cannot misquote a value or paraphrase a definition wrongly.
-  The model writes its own text only to ask what is meant or to say what it cannot do. Each step
-  is shown under the answer ("looked up FA of sub-003 in AF_left"). Each question is handled on
-  its own (an answer to the assistant's own question, such as "which scan?", completes it).
-* **Nothing runs without approval.** Reading and explaining happen at once; processing and
-  exporting appear as a card with the exact request, and run only after **Approve**. The model
-  has no access to files, a shell or the network.
-* The model can misunderstand a request (the step shown under the answer tells what it did); rephrase, or use the tabs directly.
-
-The model was fine-tuned on generated English requests (refusals, clarifying questions and
-answers that must repeat tool results included) and tested on requests worded differently from
-training and on 16 typical requests; general models of 2–4 B parameters without fine-tuning,
-also tested, did worse on dmriplat's requests while being ten times larger. The scripts to
-generate the data, fine-tune, package and test are in `tools/assistant_finetune/` (retrain
-whenever the tools change).
-
 ## Markov tractography (`dmri-markov`, `--markov`, workflow module `markov`)
 
 Probabilistic tracking written as an absorbing Markov chain and solved exactly: bundle
@@ -1168,7 +1138,6 @@ dependencies. Tabs:
 | Connectome | matrix heat map (weights, counts, lengths, FA, MD), graph measures incl. split-half reliability, hubs |
 | Run | **Advice for this data** for the selected subject (what its acquisition supports and why) and *Apply recommended options* |
 | QA report | the interactive HTML report (the PDF for older runs) |
-| Ask (button, every tab) | the assistant: questions about the study in plain words, using dmriplat's functions; actions only after approval; see *The assistant* |
 | Tracts | one bundle across the study: every scan's profile, group averages with 95 % bands, left/right and asymmetry, mean course in 3D, figure export; see *Tract profiles across the study* |
 | Export | everything for analysis in other software: maps in MNI space and CSV tables; see *Export for analysis* |
 | Study | the whole cohort: counts (passed, need review, failed, not processed), scanners and protocols, participant data, measures across the cohort (click a dot to open that scan), review decisions, CSV export; see *Study workspace* |
@@ -1463,8 +1432,7 @@ dmri-workflow run already-preprocessed sub-01_dwi_preproc.nii.gz -o out/sub-01
 
 A scan that was processed once can be analysed again, with other or more analysis steps,
 without repeating the preprocessing. In the GUI's Run tab tick **Skip preprocessing** (simple
-options) or **Already preprocessed here** (guided mode), then choose the analysis steps; the
-assistant does the same for “run the analysis without preprocessing”. The job runs only the
+options) or **Already preprocessed here** (guided mode), then choose the analysis steps. The job runs only the
 analysis modules on the scan's own `PREPROCESSED/*_preproc.nii.gz` (with its `.bval`/`.bvec`),
 writes into the same output folder, and keeps the earlier preprocessing records (motion,
 outliers) in `pipeline.json`, so the QC tables still show them. A scan without a

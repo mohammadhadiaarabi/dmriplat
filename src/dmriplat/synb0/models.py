@@ -150,12 +150,11 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="dmri-models", description="Manage downloadable models.")
     sub = p.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("install", help="install a model set")
-    i.add_argument("name", choices=["synb0", "tractseg", "autotrack", "atlases", "t1template", "viewer", "kernels", "greedy", "brainchop", "cerebellum", "assistant", "all"],
+    i.add_argument("name", choices=["synb0", "tractseg", "autotrack", "atlases", "t1template", "viewer", "kernels", "greedy", "brainchop", "cerebellum", "all"],
                    help="all = atlases + t1template + viewer (+ tractseg when --from is given or it is missing)")
     i.add_argument("--from", dest="source", help="synb0: local copy of the Synb0-DISCO repository; "
                                                  "tractseg: the downloaded best_weights_ep220.npz; "
-                                                 "autotrack: DSI Studio's atlas/human/human.tt.gz; "
-                                                 "assistant: the assistant's model (folder or zip)")
+                                                 "autotrack: DSI Studio's atlas/human/human.tt.gz")
     i.add_argument("--template", help="tractseg: local MNI_FA_template.nii.gz (from the TractSeg repository)")
     i.add_argument("--dir", help="models folder (default ~/.dmriplat/models or $DMRIPLAT_MODELS)")
     s = sub.add_parser("status", help="show what is installed")
@@ -184,11 +183,6 @@ def main(argv=None) -> int:
         from ..t1_parcellation import available as bc_ok
         print(f"T1 parcellation (BrainChop, for the dk-t1 atlas): "
               f"{'installed' if bc_ok() else 'not installed (optional: dmri-models install brainchop)'}")
-        from ..assistant_local import MODEL_VERSION, available as as_ok, installed_version, model_dir as as_dir
-        v = installed_version() if as_ok() else 0
-        state = (f"installed (version {v})" + (f"; version {MODEL_VERSION} available: dmri-models install assistant" if v < MODEL_VERSION else "")
-                 if v else "not installed (optional: dmri-models install assistant)")
-        print(f"assistant model (built-in, ONNX): {state} ({as_dir()})")
         from ..surface_atlas import find_topofit
         print(f"cortical surfaces (TopoFit): {find_topofit() or 'not installed (optional: Neurodesk TopoFit standalone release)'}")
         return 0
@@ -206,10 +200,7 @@ def main(argv=None) -> int:
                 rc = 1
         return rc
     try:
-        if a.name == "assistant":
-            from ..assistant_local import install as install_assistant
-            out = install_assistant(a.source, base / "assistant" if base else None)
-        elif a.name == "kernels":
+        if a.name == "kernels":
             out = install_kernels()
         elif a.name == "greedy":
             import subprocess
