@@ -175,6 +175,36 @@ def dump_workflow(wf: dict, with_defaults: bool = False) -> str:
 
 
 # ----------------------------------------------------------------------------- running
+class _Steps(dict):
+    """Step records that remember which ones the current module wrote."""
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.written: set = set()
+
+    def __setitem__(self, k, v):
+        self.written.add(k)
+        super().__setitem__(k, v)
+
+
+def earlier_records(out: Path, dwi) -> dict:
+    """``pipeline.json`` of the run that made the preprocessed series ``dwi`` in this folder (or that
+    analysed the same file), without the steps whose files are gone; {} if there is none."""
+    try:
+        prev = json.loads((Path(out) / "pipeline.json").read_text(encoding="utf-8"))
+        here = Path(dwi).resolve().parent == (Path(out) / "PREPROCESSED").resolve()
+        if not here and Path(prev.get("input") or "?").resolve() != Path(dwi).resolve():
+            return {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+    def there(rec):
+        return not isinstance(rec, dict) or all(not isinstance(v, str) or not Path(v).is_absolute() or Path(v).exists()
+                                                for v in rec.values())
+    prev["steps"] = {k: v for k, v in (prev.get("steps") or {}).items() if there(v)}
+    return prev
+
+
 class Context:
     """What modules share: artifacts, QA step records, settings, the output folder and log."""
 
@@ -184,7 +214,7 @@ class Context:
         self.work.mkdir(parents=True, exist_ok=True)
         self.art = {k: v for k, v in inputs.items() if v is not None}
         self.settings = settings
-        self.steps: dict = {}                # QA-compatible records (as dmri-preproc writes them)
+        self.steps: dict = _Steps()             # QA-compatible records (as dmri-preproc writes them)
         self.objects: dict = {}              # in-memory results (import report, tensor fit)
         self.log = log
 
@@ -281,6 +311,11 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
             old = {}
     (out / "workflow.toml").write_text(dump_workflow({"name": wf.get("name"), "description": wf.get("description"),
                                                       "steps": [{"module": m.name, "params": p} for m, p in steps]}), encoding="utf-8")
+    # analysis on an earlier preprocessing in this folder: start from that run's records, so the QA
+    # report, the Methods and the study table keep the motion, noise, distortion and scanner
+    # information and the results that are not computed again
+    prev_run = {} if any(m.stage == "pre" for m, _ in steps) else earlier_records(out, inputs.get("dwi"))
+    ctx.steps.update(prev_run.get("steps", {}))
     t_start = time.time()
     timings, records = {}, []
     from ..memory import PeakMemory, system_memory_gb
@@ -312,12 +347,15 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
         log(f"── {m.title}")
         progress(m.name)
         before = json.loads(json.dumps(ctx.steps, default=str))
+        ctx.steps.written.clear()
         with mem.step(m.title):
             provided = m.run(ctx, **params) or {}
         ctx.art.update(provided)
         timings[m.title] = round(time.time() - t, 1)
         now = json.loads(json.dumps(ctx.steps, default=str))
-        new_records = {k: v for k, v in now.items() if before.get(k) != v}
+        new_records = {k: v for k, v in now.items() if before.get(k) != v or k in ctx.steps.written}
+        if m.name == "import" and "import" in prev_run.get("steps", {}):
+            ctx.steps["import"] = prev_run["steps"]["import"]     # the scanner's own series, not its processed copy
         rec = {"module": m.name, "params": params, "key": key,
                "provides": {k: (str(v) if isinstance(v, Path) else v) for k, v in provided.items()
                             if isinstance(v, (str, Path, int, float, bool, list, dict, type(None)))},
@@ -333,19 +371,9 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
                "preprocessed": str(ctx.art.get("preprocessed", "")), "modules": [m.name for m, _ in steps]}
     if ctx.objects.get("qa_report"):
         summary["qa_report"] = str(ctx.objects["qa_report"])
-    pj = out / "pipeline.json"
-    if pj.exists() and not any(m.stage == "pre" for m, _ in steps):
-        # analysis on an earlier preprocessing in this folder: keep that run's preprocessing records
-        # (eddy motion report, timings), so QC tables still show them
-        try:
-            prev = json.loads(pj.read_text(encoding="utf-8"))
-            for k, v in (prev.get("steps") or {}).items():
-                if k in ("import", "slice_intensity", "denoise", "degibbs", "sdc", "eddy", "bias", "gradients"):
-                    summary["steps"].setdefault(k, v)
-            for k, v in (prev.get("timings_s") or {}).items():
-                summary["timings_s"].setdefault(k, v)
-            summary["preprocessing_from"] = prev.get("input")
-        except Exception:
-            pass
+    if prev_run:
+        for k, v in (prev_run.get("timings_s") or {}).items():
+            summary["timings_s"].setdefault(k, v)
+        summary["preprocessing_from"] = prev_run.get("preprocessing_from") or prev_run.get("input")
     (out / "pipeline.json").write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
     return summary

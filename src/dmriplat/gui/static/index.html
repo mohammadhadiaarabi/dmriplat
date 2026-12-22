@@ -18,9 +18,9 @@ header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:
 .flow .stg{min-width:150px;flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px}
 .flow .stg h4{margin:0 0 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .flow .arr{align-self:center;color:var(--muted);font-size:18px}
-.chip{display:block;width:100%;text-align:left;margin:0 0 5px;padding:5px 8px;border-radius:7px;font:inherit;font-size:12.5px;cursor:pointer;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--text)}
-.chip.off{border:1px dashed var(--line);background:transparent;color:var(--muted)}
-.chip.sel{outline:2px solid var(--accent)}
+.stg .chip{display:block;width:100%;text-align:left;margin:0 0 5px;padding:5px 8px;border-radius:7px;font:inherit;font-size:12.5px;cursor:pointer;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--text);white-space:normal}
+.stg .chip.off{border:1px dashed var(--line);background:transparent;color:var(--muted)}
+.stg .chip.sel{outline:2px solid var(--accent)}
 .stepinfo{border-left:3px solid var(--accent);padding:6px 12px;margin-top:6px;font-size:13px;line-height:1.5}
 .warnbox{border:1px solid var(--warn);border-radius:8px;padding:8px 12px;margin:8px 0;font-size:12.5px}
 .gl{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;margin:6px 0;line-height:1.45}
@@ -289,7 +289,7 @@ async function renderTracts() {
           Drag to turn it. Point at the profile to see where that point lies on the tract.</p></div>
     </div></div>
   <div class="card"><h3>Reading the plot</h3><ul style="font-size:13px;margin:0;padding-left:18px">
-    <li><b>Thick line</b>: the group's average at each point. <b>Band</b>: the 95 % confidence interval of that average — where the true group average probably lies. With few scans the band is wide.</li>
+    <li><b>Thick line</b>: the group's average at each point. <b>Band</b>: the 95 % confidence interval of that average — where the true group average probably lies. With few scans the band is wide; with fewer than 3 there is none.</li>
     <li><b>Thin lines</b>: individual scans. Point at one to see which scan it is; click it to open that scan.</li>
     <li>Bands that are far apart over a stretch of the tract suggest a difference there; bands that overlap do not show there is none. To <b>test</b> a difference (with covariates such as age, and correction for testing many points), use your statistics software with <code>tables/tract_profiles.csv</code> from the Export tab.</li>
     <li>Profile ends (first and last points) are covered by few streamlines and are often unreliable; they are left out unless you tick “keep unreliable points”.</li>
@@ -412,7 +412,7 @@ function trReadout() {
   let h = TR.note ? `<span class="warn">${esc(TR.note)}</span> ` : '';
   if (TR.scanTip) h += `<b>${esc(TR.scanTip)}</b> — click to open this scan. `;
   if (TR.hover != null) h += `Point ${TR.hover}: ` + D.panels.map(p => (D.panels.length > 1 ? esc(p.bundle) + ': ' : '') + p.groups.map(g =>
-    `${esc(g.name)} ${fmtV(g.mean[TR.hover])} [${fmtV(g.lo[TR.hover])}, ${fmtV(g.hi[TR.hover])}] n = ${g.n[TR.hover]}`).join(' · ')).join(' | ');
+    `${esc(g.name)} ${fmtV(g.mean[TR.hover])} ${g.lo[TR.hover] == null ? '' : `[${fmtV(g.lo[TR.hover])}, ${fmtV(g.hi[TR.hover])}] `}n = ${g.n[TR.hover]}`).join(' · ')).join(' | ');
   else if (!TR.scanTip) h += `<span class="muted">${D.scans} scans. Point at the plot to read the values; group average [95 % interval] and the number of scans at that point.</span>`;
   el.innerHTML = h;
 }
@@ -593,18 +593,18 @@ function renderOverview() {
   if (!SEL) { el.innerHTML = START_HERE + '<p class="muted">Select or add a subject on the left.</p>'; return; }
   const s = WS.subjects[SEL], r = RES || {};
   const inputs = ['dwi', 'reverse', 't1', 'bval', 'bvec', 'json', 'pe_dir', 'readout_time'].filter(k => s[k])
-    .map(k => `<tr><th>${k}</th><td>${esc(s[k])}</td></tr>`).join('');
+    .map(k => `<tr><th>${k}</th><td style="overflow-wrap:anywhere">${esc(s[k])}</td></tr>`).join('');
   const tim = r.timings ? Object.entries(r.timings).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v} s</td></tr>`).join('') : '';
   const find = (r.import_report || []).filter(f => f.level !== 'info').map(f => `<li class="${f.level === 'error' ? 'bad' : 'warn'}">${esc(f.message)}</li>`).join('');
   const have = r.exists ? [['preprocessing', Object.keys(r.volumes || {}).length], ['tractograms', Object.keys(r.tractograms || {}).length],
     ['TractSeg', Object.keys(r.tractseg || {}).length], ['AutoTrack', Object.keys(r.autotrack || {}).length],
     ['connectome', r.connectome ? r.connectome.atlases.length : 0], ['QA report', r.qa_report ? 1 : 0]] : [];
   el.innerHTML = `${r.exists ? '' : START_HERE}<div class="grid2">
-    <div class="card"><h3>${esc(SEL)}</h3><table>${inputs}</table>
+    <div class="card"><h3>${esc(SEL)}</h3><table>${inputs}</table>${s.notes ? `<p class="${/not used/.test(s.notes) ? 'warn' : 'muted'}" style="font-size:12px;overflow-wrap:anywhere">${esc(s.notes)}</p>` : ''}
       <div class="row" style="margin-top:10px"><button class="b primary" onclick="showTab('run')">Run pipeline…</button>
       <button class="b" onclick="editSubject()">Edit…</button>
       <button class="b" onclick="delSubject()">Remove from workspace</button></div></div>
-    <div class="card"><h3>Outputs</h3>${r.exists ? `<p class="muted">${esc(r.out)}</p><table>${have.map(([k, n]) => `<tr><td>${k}</td><td class="${n ? 'ok' : 'muted'}">${n ? '✓ ' + n : '—'}</td></tr>`).join('')}</table>
+    <div class="card"><h3>Outputs</h3>${r.exists ? `<p class="muted" style="overflow-wrap:anywhere">${esc(r.out)}</p><table>${have.map(([k, n]) => `<tr><td>${k}</td><td class="${n ? 'ok' : 'muted'}">${n ? '✓ ' + n : '—'}</td></tr>`).join('')}</table>
       ${r.total_minutes ? `<p class="muted">Total ${r.total_minutes} min${r.peak_memory_gb ? ` · peak memory ${r.peak_memory_gb} GB` : ''}</p>` : ''}` : '<p class="muted">Not processed yet.</p>'}</div>
     ${tim ? `<div class="card"><h3>Timings</h3><table>${tim}</table></div>` : ''}
     ${find ? `<div class="card"><h3>Import findings</h3><ul>${find}</ul></div>` : ''}

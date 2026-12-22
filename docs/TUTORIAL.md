@@ -2,8 +2,14 @@
 
 This tutorial takes you from an empty laptop to a processed diffusion MRI scan and its results:
 maps of the white matter, named fibre tracts, a brain network and a Methods text with references.
-You do not need to know diffusion MRI or programming. It takes about two hours, most of it
-waiting for the computer.
+Then it adds a second person and shows how a small study is checked, compared and exported.
+You do not need to know diffusion MRI or programming.
+
+- **Part A, one scan** (sections 1–8): about two hours, most of it waiting for the computer.
+- **Part B, several people** (section 9): about two more hours, again mostly waiting.
+
+Every number and picture below comes from really doing these steps with dmriplat 0.33. Yours should
+be very close, but small differences between computers are normal.
 
 **Contents**
 
@@ -14,10 +20,12 @@ waiting for the computer.
 5. [Plan the analysis (Guided mode)](#5-plan-the-analysis-guided-mode)
 6. [Run it and follow the progress](#6-run-it-and-follow-the-progress)
 7. [Look at the results](#7-look-at-the-results)
-8. [Exercises](#8-exercises)
-9. [Analyse your own data](#9-analyse-your-own-data)
-10. [When something goes wrong](#10-when-something-goes-wrong)
-11. [Learn more and cite](#11-learn-more-and-cite)
+8. [Add an analysis later, without starting again](#8-add-an-analysis-later-without-starting-again)
+9. [Several people: a small study](#9-several-people-a-small-study)
+10. [Exercises](#10-exercises)
+11. [Analyse your own data](#11-analyse-your-own-data)
+12. [When something goes wrong](#12-when-something-goes-wrong)
+13. [Learn more and cite](#13-learn-more-and-cite)
 
 ---
 
@@ -83,7 +91,8 @@ app opens in your browser at `http://127.0.0.1:8765`.
 
 - **Subjects** (left): the scans in your workspace.
 - **Tabs** (top): what you can do with the selected subject — from *Overview* and *Run pipeline*
-  to the results (*Viewer*, *Bundles*, *Connectome*, *QA report*).
+  to the results of one scan (*Viewer*, *Bundles*, *Connectome*, *QA report*) and of the whole
+  study (*Study*, *Tracts*, *Export*).
 - **Badges** (top right): the optional parts that are installed (green ✓), for example
   `tractseg ✓` or `synb0 ✓`. The **Models** tab installs the missing ones.
 - **Quit** (top right): stops dmriplat. Closing the browser tab does *not* stop it: you can close
@@ -114,7 +123,7 @@ card with the four steps of this tutorial.
 
 ![Overview of a subject that has just been added](images/tutorial/03_overview_start.png)
 
-> **Your own files** instead? See [section 9](#9-analyse-your-own-data).
+> **Your own files** instead? See [section 11](#11-analyse-your-own-data).
 
 ---
 
@@ -127,11 +136,11 @@ Open **Run pipeline**. Make sure **sub-CON01_ses-preop** is ticked under *Subjec
    - **Measure white-matter tissue (FA, MD, …)**
    - **Study named white-matter tracts**
 
-   (*Check that my scan is usable* is always included. *Map connections between brain regions*
-   and *Study the cerebellum* add an hour or more; try them later.)
+   (*Check that my scan is usable* is always included. We add *Map connections between brain
+   regions* later, in section 8.)
 2. **How much time?** Choose **Standard**.
-3. **Your data**: leave *My data was already preprocessed elsewhere* **unticked** — this is raw
-   scanner data.
+3. **Your data**: leave both boxes **unticked** — this is raw scanner data that has not been
+   processed yet.
 
 ![Guided mode: the three questions](images/tutorial/04_guided_questions.png)
 
@@ -159,8 +168,10 @@ phase-encoded scan and a T1, and plans only what the data can support.
 2. Open the **Jobs** tab. Your job shows its progress step by step; **Log** shows everything it
    writes.
 
+![The Jobs tab: finished steps in green](images/tutorial/05b_jobs.png)
+
 How long it takes depends on the computer: about 20–60 minutes for these choices on a recent
-laptop. While it runs:
+laptop (46 minutes on the two-core computer used for this tutorial). While it runs:
 
 - keep the computer **plugged in and awake** (a sleeping computer pauses the job);
 - you can close the browser tab — the job continues; open dmriplat again to come back;
@@ -193,7 +204,7 @@ up–down (the corticospinal tract); brightness is FA, how directional water mov
 
 ### 7.2 Bundles: the named tracts
 
-![The Bundles tab with five tracts selected](images/tutorial/07_bundles.png)
+![The Bundles tab with some tracts selected](images/tutorial/07_bundles.png)
 
 TractSeg outlined 72 tracts. Each is listed with its abbreviation, its full name and its volume
 (ml). Tick tracts to show them, or use **All**, **None**, **Association**, **Projection**,
@@ -207,7 +218,8 @@ would compare between people or groups.
 
 ![The Connectome tab: matrix and graph measures](images/tutorial/08_connectome.png)
 
-Only when you ticked *Map connections between brain regions*. The **matrix** shows how strongly
+This tab is empty until you ask for a network ([section 8](#8-add-an-analysis-later-without-starting-again)
+shows how; come back here afterwards). The **matrix** shows how strongly
 each pair of brain regions is connected (hover a cell for the two names). **Graph measures**
 summarise the network: hover **ⓘ** for what each one means. **Hubs** are the most strongly
 connected regions.
@@ -219,7 +231,9 @@ connected regions.
 The **QA report** tab shows one interactive page, also saved as `QA_report.html` in the subject's
 folder (you can send it to someone). Look first at:
 
-1. **Checks** — every automatic check; start with those marked *to check*.
+1. **Checks** — every automatic check; start with those marked *to check*. This scan has one:
+   the head turned by up to 3.5° (dmriplat asks you to look from 3°). Section 9.3 decides what to
+   do about it.
 2. **Advice for this data** — what this acquisition can and cannot support.
 3. **Data quality** — head motion over the scan, and the slices that were replaced.
 4. **Image viewer** — before/after distortion correction, the brain mask.
@@ -234,9 +248,190 @@ records: what ran, with which settings, its quality numbers, and numbered refere
 **Copy text** puts it on the clipboard; it is also saved as `METHODS.md`. Edit it before use, and
 add what dmriplat cannot know (participants, ethics approval, statistics).
 
+### 7.6 What do my numbers mean?
+
+These are the numbers of this scan, and how to read them:
+
+| Number | Where | CON01 | How to read it |
+|---|---|---|---|
+| Distortion: b0 agreement | QA report → Checks | 0.10 → 0.98 | How well the two scans with opposite phase encoding match, before and after correction (1 = perfect). The correction worked. |
+| SNR (b0) | QA report → Checks | 36.6 | Signal compared with noise. dmriplat flags values below 15. |
+| Slice dropouts replaced | QA report → Checks | 1.6 % | Slices that lost signal when the head moved, and were estimated again. Flagged from 2 %. |
+| Median FA in white matter | Export → `WM_DTI_FA` | 0.52 | From 0 (water moves equally in all directions) to 1 (one direction only). White matter is about 0.4–0.8. |
+| Mean FA of the left arcuate fascicle | Bundles → Tract profiles | 0.44 | The average along one tract. |
+
+Three rules protect you from the most common mistakes:
+
+1. **One scan is not a diagnosis.** FA and MD depend on the scanner, the protocol and age. A value
+   only means something next to other people scanned **the same way**.
+2. **Lower FA does not always mean damage.** Crossing fibres, head motion and a mix of tissue and
+   fluid in one voxel lower FA too.
+3. **Tractography is not a count of axons.** Streamlines and connection strengths are model
+   estimates, good for comparing and exploring.
+
 ---
 
-## 8. Exercises
+## 8. Add an analysis later, without starting again
+
+Cleaning the images (denoising, distortion, motion) was more than half of the waiting time. It is
+kept, so you can add another analysis without repeating it. Here we add the brain network.
+
+1. Click **sub-CON01_ses-preop**, open **Run pipeline**, **Guided**.
+2. Question 1: tick **Map connections between brain regions**; untick the others.
+3. Question 3: tick **Already preprocessed here: don't preprocess again**.
+4. Look at *Your pipeline*: everything under **Clean the images** is now dashed (it will not run).
+5. Click **Queue this pipeline**. It took 25 minutes here.
+
+![Adding a network to a scan that was already preprocessed](images/tutorial/11_skip_preprocessing.png)
+
+When it is done, open **Connectome** and go back to [section 7.3](#73-connectome-the-brain-network).
+Your earlier maps, tracts and quality checks are still there.
+
+> **My data was already preprocessed elsewhere** is a different box: use it for data that were
+> cleaned with other software before you got them, for example from the Human Connectome Project.
+
+---
+
+## 9. Several people: a small study
+
+One scan shows how the method works. Research questions need groups of people. This section uses two
+people to show every step; a real study needs many more.
+
+### 9.1 Add and process a second person
+
+1. **+ Add** → *Or download open data* → Dataset **`ds001226`**, Subjects **`CON03`** →
+   **Download and add**. (For several at once, write a list: `CON03,CON04,CON05`.)
+2. Run **exactly the same analysis** as for CON01: *Run pipeline → Guided*, tick *Measure
+   white-matter tissue*, *Study named white-matter tracts* and *Map connections between brain
+   regions*, **Standard**. This time leave both boxes in question 3 unticked.
+
+> **Same choices for everyone.** If two people are processed differently, a difference between them
+> may come from the processing. You can tick many scans under *Subjects* and queue them together:
+> they run one after the other, for example overnight.
+
+> **Why not CON02?** Its second scan is called "PA", but the file that describes it says the phase
+> encoding was left–right. dmriplat cannot use it for distortion correction and says so in the
+> scan's *Overview*. Real datasets contain surprises like this: always read the notes.
+
+### 9.2 Add age, sex or group
+
+The **Study** tab shows all scans together. To compare people you also need to tell dmriplat who
+they are, with a table that has one row per person:
+
+| participant_id | group | age | sex |
+|---|---|---|---|
+| sub-01 | control | 34 | F |
+| sub-02 | patient | 37 | M |
+
+You can make it in Excel and save it as **CSV**. Our dataset already brings such a table:
+
+1. Open **Study**. Under *Participant data*, click **Choose File** and select
+   `dmriplat_workspace/data/ds001226/participants.tsv`.
+2. Click **Import**. It says *2 scan(s) matched from 36 row(s)*: the table describes all 36 people
+   in the dataset, and we have two of them.
+
+![The Study tab after importing the participant table](images/tutorial/12_study.png)
+
+Always read this message. If a scan has no row, or a row has no scan, it is listed here; the usual
+reason is a different spelling of the ID.
+
+### 9.3 Decide which scans are good enough
+
+At the bottom of the **Study** tab, the *Scans* table gives each scan a status:
+
+- **pass**: no automatic check found a problem;
+- **review**: something is unusual, and **you** must look and decide.
+
+A scan marked *review* is **left out** of the study until you decide. CON01 is marked *review*
+because of its head motion. Here is how to decide:
+
+1. Click the scan's name: its QA report opens. Go to **Data quality**.
+2. Look at the motion plot. The largest shift is around volume 46, and the head stayed within 2 mm.
+   91 slices (1.6 %) lost signal and were replaced.
+3. Go to **Image viewer** and look at the FA map: are the tracts sharp, without stripes or shadows?
+
+![Head motion of CON01 during the scan](images/tutorial/13_motion.png)
+
+The motion was corrected and the maps look normal, so we keep the scan. Back in **Study**:
+
+4. Write **your name** in *reviewer* and the reason in **note**, then choose **accept** under
+   *decision*. The box *in the analysis sample* now says 2.
+
+![The decision with its reason](images/tutorial/14_decision.png)
+
+> Decide **before** you look at the results you are interested in, and use the same rule for
+> everyone. Removing scans because they "spoil" a result is a serious error. dmriplat keeps each
+> decision with its reason, name and date, so you can report them.
+
+With eight or more scans of the same protocol, dmriplat also marks scans that differ strongly from
+the others.
+
+### 9.4 Compare tracts
+
+Open **Tracts**. It shows one bundle for the whole study.
+
+1. **Bundle**: `AF_left` (the left arcuate fascicle, important for language). **Measure**: `FA`.
+2. **View**: *left and right side by side*.
+3. Move the mouse along the curve: the 3D picture shows where that point is in the brain.
+4. **Save figure (PNG)** for a talk, **(SVG)** for a paper, or **Save data (CSV)**.
+
+![FA along the left and right arcuate fascicle for two people](images/tutorial/15_tracts.png)
+
+The thin lines are the two people, the thick line their average. FA rises and falls along the tract
+in both: this is normal anatomy, for example where other fibres cross.
+
+With three or more scans a shaded band appears: the 95 % confidence interval of the average. In a
+real study choose **Group by → group** to draw each group in its own colour. A gap between two bands
+*suggests* a difference; you still need a statistical test (next step).
+
+### 9.5 Export for statistics
+
+dmriplat prepares the numbers; the statistics are done in the software you know (SPSS, JASP, R,
+Excel, Python).
+
+1. Open **Export**. *Scans*: **the analysis sample**.
+2. Leave **Maps in MNI space** and **Tables (CSV)** ticked. Click **Export**.
+3. Click the links to open the tables, or find them in `dmriplat_workspace/export`.
+
+![The Export tab after exporting](images/tutorial/16_export.png)
+
+| File | What is in it |
+|---|---|
+| `tables/measures.csv` | **Start here.** One row per person: age, sex, …, then every measure |
+| `tables/measures_dictionary.csv` | What each column means |
+| `tables/tract_profiles.csv` | The 100 points along each tract |
+| `connectomes/` | One matrix per person and atlas |
+| `sub-…/`, `group/` | Maps in standard (MNI) space, for voxel-wise analysis in FSL or SPM |
+| `figures/` | One picture per scan to check the alignment. Look at every one |
+
+(Maps in MNI space need the network step of section 8, which aligns each person's T1.)
+
+In our two people, mean FA is:
+
+| | AF_left | AF_right |
+|---|---|---|
+| CON01 | 0.44 | 0.41 |
+| CON03 | 0.48 | 0.46 |
+
+Both people have a slightly higher value on the left. **Two people prove nothing**: this table only
+shows where to find the numbers.
+
+**In SPSS or JASP**: open `measures.csv`. For example, compare `bundle_tractseg_csd_AF_left_FA`
+between groups, with `age` and `sex` as covariates.
+
+**In R**, with a real study that has a `group` column:
+
+```r
+d <- read.csv("dmriplat_workspace/export/tables/measures.csv")
+summary(lm(bundle_tractseg_csd_AF_left_FA ~ group + age + sex, data = d))
+```
+
+The table has more than 1000 measures. If you test many of them, some will look "significant" by
+chance: choose your measures **before** you look, or correct for the number of tests.
+
+---
+
+## 10. Exercises
 
 1. **Directions.** In the viewer, choose *colour FA*. Find the corpus callosum (red), the
    corticospinal tract (blue) and the cingulum (green). Click inside each and read the value.
@@ -250,12 +445,16 @@ add what dmriplat cannot know (participants, ethics approval, statistics).
 5. **What the data allow.** Add a single-shell scan — OpenNeuro **`ds002790`**, subject **`0001`**
    — and open *Run pipeline → Guided*. Which steps become impossible, and what reasons does
    dmriplat give?
-6. **Read the Methods.** In *Methods & references*, find how much the subject moved, how many
+6. **Your own decision.** In *Study*, open the QA report of CON03 and compare its motion plot with
+   CON01's. Which scan is better, and which numbers tell you?
+7. **Another measure.** In *Tracts*, change *Measure* from FA to MD. Where FA is high, is MD high or
+   low? Then try `NODDI_ODI`.
+8. **Read the Methods.** In *Methods & references*, find how much the subject moved, how many
    slices were replaced, and which reference describes each correction.
 
 ---
 
-## 9. Analyse your own data
+## 11. Analyse your own data
 
 ### What files you need
 
@@ -278,19 +477,12 @@ From DICOM, convert with [dcm2niix](https://github.com/rordenlab/dcm2niix): it w
    **Auto-detect files**. Check what it found; fix any field with its **…** button.
 3. **Save**, then follow sections 5–7.
 
-Several subjects: add each one, tick them together in *Run pipeline*; the **Study** tab then
-shows the whole group: which scans passed the quality checks, which need a look and why, and
-lets you record a decision (accept, exclude, …) for each. Import a participant table (CSV/TSV with
-group, age, sex, …) there to see the groups side by side and export the analysis sample. The
-**Export** tab then writes everything for your statistics software into `dmriplat_workspace/export`:
-`tables/measures.csv` (one row per scan, open it in SPSS, JASP, R or Excel) and the maps in MNI
-space for voxel-wise analysis. Its README explains each file. The **Tracts** tab draws one bundle
-for the whole study (pick a bundle, a measure and *Group by* → group): each group's average
-profile along the tract with its 95 % band; save the figure for a talk or paper.
+Several people: add each one, tick them together in *Run pipeline*, then follow
+[section 9](#9-several-people-a-small-study).
 
 ---
 
-## 10. When something goes wrong
+## 12. When something goes wrong
 
 | What you see | What to do |
 |---|---|
@@ -302,6 +494,9 @@ profile along the tract with its 95 % band; save the figure for a talk or paper.
 | A job **failed** | **Jobs → Log**: the last lines say why. Please report it (below) with those lines. |
 | The job is very slow | Keep the computer plugged in and awake; close other heavy programs. With 8 GB of memory, run one subject at a time. |
 | A map is missing in the viewer | It is listed greyed out with the reason (for example DKI and NODDI need two or more b-values). |
+| **"no preprocessed series"** when you queue | You ticked *Already preprocessed here* for a scan that was never processed. Untick it. |
+| **"no scans in the analysis sample"** in Export | Every scan still waits for a decision: open **Study** and accept or exclude them ([section 9.3](#93-decide-which-scans-are-good-enough)). |
+| The reverse scan was not found | Read the note in the scan's *Overview*. If you know it is the right file, choose it under **Edit…**. |
 | Upgrading on Windows says an analysis is running | Wait until the job is done (or cancel it in *Jobs*), then run the installer again. |
 
 **Report a problem:** [github.com/mohammadhadiaarabi/dmriplat/issues](https://github.com/mohammadhadiaarabi/dmriplat/issues)
@@ -310,7 +505,7 @@ job's log.
 
 ---
 
-## 11. Learn more and cite
+## 13. Learn more and cite
 
 - **Glossary**: in the app (QA report → *Glossary*) — every map, processing step and tract.
 - **Manual**: [docs/MANUAL.md](MANUAL.md) — every step and option in detail, and the command-line

@@ -192,6 +192,10 @@ def discover(top: Path) -> list[Subject]:
                 s.fieldmap, s.magnitude = fm["files"][0], fm["magnitude"]
         if not _pe(main):
             s.notes.append("phase-encoding direction unknown (no sidecar)")
+        if reverse is None and cand and _pe(main):   # e.g. ds001226 sub-CON02: a "PA" scan whose sidecar says i-
+            s.notes.append(f"{cand[0].name} was not used for distortion correction: its phase-encoding direction is "
+                           f"{_pe(cand[0]) or 'not given'}, not the opposite of the diffusion series ({_pe(main)}). "
+                           "If you know it is the reverse scan, choose it under Edit and give its direction")
         if rest and reverse is None and any(nv[f] > 10 for f in rest):
             s.notes.append(f"{len(rest)} other DWI series in this folder ignored")
         subjects.append(s)

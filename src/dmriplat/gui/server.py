@@ -202,7 +202,7 @@ def fetch_and_add(ws, req: dict, status_path: Path) -> None:
                 top, note = Path(r["dir"]), f"OpenNeuro {ds}"
             added = []
             for s in discover(top):
-                rec = {"id": s.id, "dwi": str(s.dwi), "notes": note}
+                rec = {"id": s.id, "dwi": str(s.dwi), "notes": ". ".join([note, *s.notes])}
                 for k, attr in (("t1", "t1"), ("reverse", "reverse"), ("bval", "bval"), ("bvec", "bvec"),
                                 ("fieldmap", "fieldmap"), ("fieldmap_magnitude", "magnitude")):
                     if getattr(s, attr):

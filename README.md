@@ -11,8 +11,8 @@ browser. No FSL, FreeSurfer, MRtrix or MATLAB installation is needed: everything
 implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUDA).
 
 > **New here? Follow the [step-by-step tutorial](docs/TUTORIAL.md)**: install, download a sample
-> scan, plan the analysis in plain words, run it and read the results. No diffusion MRI or
-> programming knowledge needed.
+> scan, plan the analysis in plain words, run it and read the results, then compare and export
+> several people. No diffusion MRI or programming knowledge needed.
 
 > **Status: beta (0.x).** Tested on OpenNeuro ds001226, AOMIC-PIOP2 and synthetic data, on
 > macOS (Apple silicon), Windows 11 (Intel) and Linux. Please check the QA report of every

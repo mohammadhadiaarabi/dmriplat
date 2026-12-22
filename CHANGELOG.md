@@ -2,6 +2,17 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.33.1
+
+A new step-by-step tutorial, and the problems found by following it on two public scans (OpenNeuro ds001226, CON01 and CON03).
+
+- [Tutorial](docs/TUTORIAL.md): new chapters on what the numbers mean, adding an analysis without preprocessing again, and a small study (participant table, quality decisions, tract comparison, export for SPSS, JASP or R). All screenshots are new.
+- “Already preprocessed here: don't preprocess again” keeps the scan's quality record. Before, the new QA report had no noise map, motion or distortion records: SNR and CNR were estimated in a cruder way (CON01: SNR 11.6 instead of 36.6), so a good scan could be marked “needs review” and left out of the study, and the scanner was shown as “?”. If you used this option with 0.31.3–0.33.0, process the scan once more to restore its record.
+- A later run with fewer microstructure models no longer removes the earlier DKI, NODDI or free-water maps of the same series from the record; their columns in the exported tables were empty.
+- Tracts: no 95 % confidence band with fewer than 3 scans (with 2 it was wider than the whole range of FA and flattened the curves).
+- Adding scans: a possible reverse phase-encoded scan that cannot be used, because its phase-encoding direction is not the opposite one, is mentioned in the scan's Overview instead of being skipped silently (e.g. ds001226 sub-CON02).
+- Guided mode: the names of the pipeline steps are no longer cut off. Overview: long file paths stay inside their box.
+
 ## 0.33.0
 
 A lighter dmriplat: the assistant is removed.

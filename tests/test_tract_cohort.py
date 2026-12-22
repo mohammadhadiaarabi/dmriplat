@@ -160,3 +160,9 @@ def test_scan_running_the_other_way_is_turned_round(tmp_path):
     curves = np.array([c["values"] for c in r["panels"][0]["curves"]], float)
     assert np.allclose(curves, X / 100.0, atol=1e-6)
     assert r["panels"][0]["groups"][0]["sd"][50] == pytest.approx(0, abs=1e-6)
+
+
+def test_no_confidence_band_from_two_scans():
+    b = band(np.array([[0.4, 0.5], [0.5, 0.52]]))
+    assert np.allclose(b["mean"], [0.45, 0.51]) and np.isnan(b["lo"]).all() and np.isnan(b["hi"]).all()
+    assert np.isfinite(band(np.array([[0.4], [0.5], [0.45]]))["lo"]).all()

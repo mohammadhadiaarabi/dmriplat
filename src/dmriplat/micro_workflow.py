@@ -90,6 +90,31 @@ def plan(bvals, models=ALL_MODELS) -> dict:
     return out
 
 
+PREFIX = {"DTI": "dti", "DKI": "dki", "FW": "fwdti", "NODDI": "noddi"}     # map name → model
+
+
+def keep_earlier_models(report: dict, outputs: dict, path: Path, dwi: Path) -> None:
+    """Adds the models an earlier run fitted to the same series and this one did not: a run with only
+    the tensor must not make the DKI and NODDI maps in the folder disappear from the record. Maps older
+    than the series belong to an earlier preprocessing and are left out."""
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+        made = Path(dwi).stat().st_mtime
+    except (OSError, ValueError):
+        return
+    fitted_now, run_old = set(report["plan"]["run"]), (old.get("plan") or {}).get("run", {})
+    for name, val in (old.get("maps") or {}).items():
+        f = path.with_name(path.name.replace("_micro.json", f"_{name}.nii.gz"))
+        model = PREFIX.get(name.split("_")[0])
+        if model in fitted_now or model not in run_old or not f.exists() or f.stat().st_mtime < made:
+            continue
+        report["maps"][name], outputs[name] = val, str(f)
+        report["plan"]["run"][model] = run_old[model]
+        report["plan"]["skipped"].pop(model, None)
+    for k, v in old.items():
+        report.setdefault(k, v)
+
+
 def run_micro(dwi, out_dir, *, bval=None, bvec=None, mask=None, models=ALL_MODELS, chunk: int = 20000,
               log=print) -> dict:
     dwi, out = Path(dwi), Path(out_dir)
@@ -220,11 +245,13 @@ def run_micro(dwi, out_dir, *, bval=None, bvec=None, mask=None, models=ALL_MODEL
     summ = {name: {"WM_median": round(float(np.nanmedian(arr[wm])), 5) if wm.any() else None,
                    "low_FA_tissue_median": round(float(np.nanmedian(arr[gm_like])), 5) if gm_like.any() else None}
             for name, arr in maps.items()}
-    report = {"dwi": str(dwi), "plan": p, "maps": summ, "timings": timings,
+    report = {"dwi": str(dwi), "plan": json.loads(json.dumps(p)), "maps": summ, "timings": timings,
               "total_minutes": round((time.time() - t_all) / 60, 2),
               "conventions": "diffusivities in mm²/s; kurtosis dimensionless (clipped to [0, 3]); fractions 0–1",
               "white_matter_definition": "DTI FA > 0.4 (b ≤ 1500)", "low_FA_tissue_definition": "FA < 0.2 and MD < 1.1e-3",
               **extra_report}
+    first = next(iter(outputs.values()))
+    keep_earlier_models(report, outputs, out / f"{stem}_micro.json", dwi)
     (out / f"{stem}_micro.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     outputs["report"] = str(out / f"{stem}_micro.json")
     cites = ["dti", "dti_wls"]
@@ -234,7 +261,6 @@ def run_micro(dwi, out_dir, *, bval=None, bvec=None, mask=None, models=ALL_MODEL
         cites += ["fwdti"] + (["fwdti_multishell"] if p["run"]["fwdti"]["method"].startswith("multi") else [])
     if "noddi" in p["run"]:
         cites += ["noddi", "amico"]
-    first = next(iter(outputs.values()))
     write_provenance(first, "microstructure", [str(dwi)], {"plan": p}, cites, {"timings": timings})
     log(f"microstructure maps: {', '.join(maps)} ({report['total_minutes']} min)")
     return {"report": report, "outputs": outputs}

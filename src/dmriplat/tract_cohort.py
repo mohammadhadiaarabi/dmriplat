@@ -220,14 +220,15 @@ def lr_flip(core_l, core_r) -> bool:
 
 # ----------------------------------------------------------------------------- summaries
 def band(values: np.ndarray, level: float = 0.95) -> dict:
-    """Per node: mean, SD, n and the confidence interval of the mean (t, n − 1 df); NaN ignored."""
+    """Per node: mean, SD, n and the confidence interval of the mean (t, n − 1 df); NaN ignored.
+    No interval below 3 scans: from two values it is wider than the measure's whole range."""
     V = np.asarray(values, float)
     n = np.isfinite(V).sum(0)
     with np.errstate(invalid="ignore", divide="ignore"):
         mean = np.where(n > 0, np.nansum(V, 0) / np.maximum(n, 1), np.nan)
         dev = np.where(np.isfinite(V), V - mean, 0)
         sd = np.where(n > 1, np.sqrt((dev ** 2).sum(0) / np.maximum(n - 1, 1)), np.nan)
-        t = np.where(n > 1, sps.t.ppf(0.5 + level / 2, np.maximum(n - 1, 1)), np.nan)
+        t = np.where(n > 2, sps.t.ppf(0.5 + level / 2, np.maximum(n - 1, 1)), np.nan)
         half = t * sd / np.sqrt(np.maximum(n, 1))
     return {"mean": mean, "sd": sd, "n": n, "lo": mean - half, "hi": mean + half}
 
