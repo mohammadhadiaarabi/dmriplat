@@ -818,7 +818,7 @@ def _autotrack_page(pdf, steps: dict, mask_path) -> None:
                 png = f"{td}/v.png"
                 subprocess.run([sys.executable, "-m", "dmriplat.viz3d", str(t["dir"]), "--mask", str(mask_path), "-o", png,
                                 "--views", "left_lateral,superior,right_lateral", "--max-per-bundle", "300"],
-                               check=True, capture_output=True, timeout=600, **NO_WINDOW)
+                               check=True, capture_output=True, timeout=180, **NO_WINDOW)
                 ax = fig.add_subplot(gs[2 * r])
                 ax.axis("off")
                 ax.imshow(plt.imread(str(png)))

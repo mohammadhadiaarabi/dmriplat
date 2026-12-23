@@ -322,7 +322,11 @@ def read_stats(text: str) -> dict:
     if not cols or not rows:
         raise ValueError("the table is empty")
     best = None
-    for where in ["tracts", *[f"schaefer{n}" for n in SCHAEFER], "aparc"]:
+    # only the atlases that the names can come from: each one is a download the first time
+    words = {str(v) for x in rows for v in x.values()}
+    sch = sum(w.startswith("7Networks_") for w in words)
+    sizes = [n for n in SCHAEFER if n >= sch] or [SCHAEFER[-1]]
+    for where in [f"schaefer{n}" for n in sizes] if sch else ["tracts", "aparc"]:
         try:
             tg = targets(where)
         except Exception:                         # an atlas that is not downloaded and cannot be now
@@ -333,6 +337,8 @@ def read_stats(text: str) -> dict:
             score = (len(m), len(set(m.values())) / len(tg))
             if m and (best is None or score > best[0]):
                 best = (score, c, where, m)
+        if sch and best and len(best[3]) == sch:       # the smallest atlas that has every name
+            break
     if best is None:
         raise ValueError("no column has names of tracts (AF_left) or of cortical regions (7Networks_LH_Vis_1, lh_insula) that can be drawn")
     _, name, where, m = best
@@ -385,6 +391,42 @@ def table_spec(text: str, req: dict) -> dict:
 
 
 # ----------------------------------------------------------------------------- drawing
+def tract_tubes(folder: Path, radius: float = 0.32) -> Path:
+    """The template bundles as surfaces (<tract>.vtk), drawn like regions instead of as thick lines.
+
+    VTK draws thick lines and "lines as tubes" with a geometry shader, which macOS emulates: on Apple
+    computers tubes are missing or take many minutes. Surfaces draw everywhere."""
+    import nibabel as nib
+    import pyvista as pv
+    from yabplot.data import _find_tract_files, _resolve_resource_path      # yabplot is pinned below 0.8
+    for name, f in _find_tract_files(_resolve_resource_path(TRACT_ATLAS, "tracts")).items():
+        sl = [np.asarray(x, np.float32) for x in nib.streamlines.load(str(f)).streamlines if len(x) > 1]
+        n = np.array([len(x) for x in sl])
+        first = np.concatenate([[0], np.cumsum(n)[:-1]])
+        cells = np.concatenate([np.r_[k, np.arange(a, a + k)] for a, k in zip(first, n)])
+        tube = pv.PolyData(np.concatenate(sl), lines=cells).tube(radius=radius, n_sides=5)
+        tube.clear_data()
+        tube.save(str(folder / f"{name}.vtk"))
+    return folder
+
+
+GL_HELP = {
+    "linux": "On Ubuntu or Debian:  sudo apt install libegl1 libgl1-mesa-dri  — then draw again.",
+    "win32": "Install or update the graphics driver of this computer. On a remote desktop or a virtual machine without a "
+             "graphics card, use a computer that has one."}
+
+
+def explain(stderr: str, code: int) -> str:
+    """The reason a drawing failed, in words a user can act on."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", stderr or "")
+    if re.search(r"osmesa|bad X server|failed to (?:get|create).*(?:context|EGL)|OpenGL", text, re.I) and "Traceback" not in text:
+        return ("this computer has no graphics (OpenGL) driver that the 3D library can use. "
+                + GL_HELP.get("linux" if sys.platform.startswith("linux") else sys.platform, "Update the system.")
+                + " Everything else in dmriplat works without it.")
+    last = [x for x in text.strip().splitlines() if x.strip()]
+    return last[-1] if last else f"the graphics process stopped ({code})"
+
+
 def limits(values, signed: bool, lo=None, hi=None) -> list:
     v = np.asarray(list(values), float)
     if signed:
@@ -426,9 +468,9 @@ def draw(spec: dict, png) -> Path:
     else:
         rng = limits(spec["values"].values(), spec.get("signed"), spec.get("lo"), spec.get("hi"))
         if tracts:
-            yab.plot_tracts(data=spec["values"], atlas=TRACT_ATLAS, cmap=cmap, vminmax=rng, nan_color="#D0D0D0", nan_alpha=0.25,
-                            tract_kwargs=dict(render_lines_as_tubes=True, line_width=2.0),
-                            cbar_kwargs=dict(label=spec["label"]), **kw)
+            with tempfile.TemporaryDirectory() as td:
+                yab.plot_subcortical(data=spec["values"], custom_atlas_path=str(tract_tubes(Path(td))), cmap=cmap, vminmax=rng,
+                                     nan_color="#D0D0D0", nan_alpha=0.12, bmesh_alpha=0.08, cbar_kwargs=dict(label=spec["label"]), **kw)
         else:
             yab.plot_cortical(data=spec["values"], atlas=spec["where"], cmap=cmap, vminmax=rng, nan_color=(0.85, 0.85, 0.85),
                               cbar_kwargs=dict(label=spec["label"]), **kw)
@@ -481,11 +523,14 @@ def render(spec: dict, png, timeout: int = 600) -> dict:
     with tempfile.TemporaryDirectory() as td:
         sj, tmp = Path(td) / "spec.json", Path(td) / "figure.png"
         sj.write_text(json.dumps({k: v for k, v in spec.items() if k != "edges"}), encoding="utf-8")
-        r = subprocess.run([sys.executable, "-m", "dmriplat.brain_figures", "--render", str(sj), "-o", str(tmp)],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, **NO_WINDOW)
+        try:
+            r = subprocess.run([sys.executable, "-m", "dmriplat.brain_figures", "--render", str(sj), "-o", str(tmp)],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, **NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"the figure was not finished after {timeout // 60} minutes; this computer's graphics may be too "
+                               "slow. Please report it with your system and dmriplat version") from None
         if r.returncode or not tmp.exists():
-            last = [x for x in (r.stderr or r.stdout).strip().splitlines() if x.strip()]
-            raise RuntimeError("the figure could not be drawn: " + (last[-1] if last else f"the graphics process stopped ({r.returncode})"))
+            raise RuntimeError("the figure could not be drawn: " + explain(r.stderr or r.stdout, r.returncode))
         png.write_bytes(tmp.read_bytes())
     _write_csv(spec, png.with_suffix(".csv"))
     text = methods_text(spec)

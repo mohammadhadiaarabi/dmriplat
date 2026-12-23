@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -92,8 +93,10 @@ def render_bundles(inputs, mask_path, out_png, views=None, max_per_bundle: int =
         try:
             import matplotlib.image as mpimg
             import yabplot as yab
+            # lines as tubes need a geometry shader: missing or extremely slow on macOS
+            lines = dict(line_width=1.0) if sys.platform == "darwin" else dict(render_lines_as_tubes=True, line_width=1.2)
             panels = [_composite(yab.plot_tracts(custom_atlas_path=str(d), bmesh=None, views=[v],
-                                                 display_type="object",
+                                                 display_type="object", tract_kwargs=lines,
                                                  orientation_coloring=orientation_colours), mesh["L"])
                       for v in views]
             h = min(p.shape[0] for p in panels)

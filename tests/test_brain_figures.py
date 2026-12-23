@@ -145,3 +145,23 @@ def test_draws_a_picture(kind, tmp_path):
         assert len(col) > 50 and np.median(col) < view / 2
     assert "yabplot" in r["text"] and "Human Connectome Project" in r["text"]
     assert Path(r["csv"]).read_text(encoding="utf-8").count("\n") >= 2
+
+
+def test_failures_are_explained():
+    t = bf.explain("\x1b[0m\x1b[33m vtkOSOpenGLRenderWindow:150 WARN| libOSMesa not found.", 1)
+    assert "graphics (OpenGL) driver" in t and "\x1b" not in t
+    assert bf.explain("Traceback (most recent call last):\n  bad X server\nValueError: wrong name", 1) == "ValueError: wrong name"
+    assert "stopped (-11)" in bf.explain("", -11)
+
+
+def test_only_the_atlases_needed_are_loaded(monkeypatch):
+    asked = []
+
+    def t(where):
+        asked.append(where)
+        return TRACTS if where == "tracts" else ["L_insula"] if where == "aparc" else SCH
+    monkeypatch.setattr(bf, "targets", t)
+    bf.read_stats("tract,t\nAF_left,1\n")
+    assert asked == ["tracts", "aparc"]
+    asked.clear()
+    assert bf.read_stats("region,t\n" + "".join(f"{r},1\n" for r in SCH))["where"] == "schaefer100" and asked == ["schaefer100"]

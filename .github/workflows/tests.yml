@@ -31,6 +31,7 @@ jobs:
     # the optional yabplot figures are drawn for real: off-screen 3D differs between systems
     name: brain figures · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -42,12 +43,19 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: python -m pip install ".[test]"
+      # these machines have no graphics card: software OpenGL (Mesa)
+      - name: Software graphics (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libegl-mesa0 libgl1-mesa-dri libglx-mesa0 libosmesa6
+      - name: Software graphics (Windows)
+        if: runner.os == 'Windows'
+        uses: pyvista/setup-headless-display-action@9c1c7435d9635423c90d2c37489588c81673274a  # v3
       - name: Install the figures as the Models tab does
         run: dmri-models install brainfigures
       - name: Draw
         env:
           DMRIPLAT_REQUIRE_BRAIN: "1"
-        run: python -m pytest -q tests/test_brain_figures.py
+        run: python -m pytest -q --durations=5 tests/test_brain_figures.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

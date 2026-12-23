@@ -9,7 +9,8 @@ Figures of your results on a template brain, drawn with [yabplot](https://github
 - New **Figures** tab (and `dmri-brain`): a measure on the cortex, tracts coloured by their average, the strongest connections of a network, or a column of a CSV from SPSS, JASP or R (t, effect size…, optionally only p below a threshold). For the average of the study, a group, or one scan. Each figure is saved as PNG with its values (CSV) and a caption with the references and acknowledgement to use.
 - Optional: install it from the Figures or Models tab, or `dmri-models install brainfigures` (about 800 MB with its 3D library). Nothing else in dmriplat needs it.
 - The figures show values on a standard brain, not the anatomy of the person scanned, and say so. Atlases: Schaefer 100–1000 (7 networks), Desikan-Killiany (`dk-t1`), and 70 of the 72 TractSeg bundles (not CA and the whole CC).
-- The 3D page of the PDF report (AutoTrack) is drawn in its own process, so a graphics failure can no longer stop a report.
+- The 3D page of the PDF report (AutoTrack) is drawn in its own process, so a graphics failure can no longer stop a report. On macOS `dmri-view` no longer uses “lines as tubes”, which Apple's OpenGL draws extremely slowly or not at all.
+- A computer without a graphics (OpenGL) driver gets a message that says what to install.
 
 ## 0.33.1
 

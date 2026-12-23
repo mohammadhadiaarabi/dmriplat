@@ -650,6 +650,10 @@ dmri-brain --workspace ~/dmriplat_workspace --kind tracts --metric FA -o fa.png
 dmri-brain --table stats.csv --value t --p p_fdr --alpha 0.05 -o t_values.png
 ```
 
+Drawing needs OpenGL. Computers with a screen have it; a Linux server may need
+`sudo apt install libegl1 libgl1-mesa-dri`, and a Windows virtual machine without a graphics driver
+cannot draw.
+
 **Limits**: the surface, the regions and the bundles are templates, so the figures say nothing about
 an individual's anatomy. The template's right bundles are mirror images of the left ones. Only
 atlases with a matching template surface can be drawn (Schaefer 100, 200, 300, 400 and 1000 with 7
