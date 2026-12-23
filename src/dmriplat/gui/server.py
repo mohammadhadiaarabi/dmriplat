@@ -698,10 +698,15 @@ def models_status() -> dict:
     st["greedy"] = importlib.util.find_spec("picsl_greedy") is not None
     from ..t1_parcellation import available as _bc
     st["brainchop"] = _bc()
+    from ..brain_figures import installed as _bf
+    st["brainfigures"] = _bf()
     return st
 
 
 # ----------------------------------------------------------------------------- HTTP
+BRAIN_LOCK = threading.Lock()
+
+
 class Handler(BaseHTTPRequestHandler):
     ws: Workspace = None
     runner: JobRunner = None
@@ -822,6 +827,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(available(self.ws, q.get("sample", "analysis")))
                 except ValueError as exc:
                     return self._err(400, str(exc))
+            if api == ["brain", "options"]:  # what the Figures tab can draw
+                from ..brain_figures import options as brain_options
+                return self._json(brain_options(self.ws))
             if api == ["workflow", "modules"]:
                 from ..workflow import schema
                 return self._json(schema())
@@ -1068,6 +1076,19 @@ class Handler(BaseHTTPRequestHandler):
                                                    body.get("note", ""), body.get("reviewer", "")))
                 except KeyError:
                     return self._err(404, "no such scan")
+            if api in (["brain", "figure"], ["brain", "table"]):  # results on a template brain (yabplot)
+                from .. import brain_figures as bf
+                try:
+                    if api[1] == "table":
+                        return self._json({k: v for k, v in bf.read_stats(body.get("table") or "").items() if k[0] != "_"})
+                    if not BRAIN_LOCK.acquire(blocking=False):
+                        return self._err(409, "a figure is already being drawn")
+                    try:
+                        return self._json(bf.figure(self.ws, body))
+                    finally:
+                        BRAIN_LOCK.release()
+                except (ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                    return self._err(400, str(exc))
             if api == ["export"]:
                 st = self.ws.root / "export_status.json"
                 if st.exists() and json.loads(st.read_text(encoding="utf-8")).get("running"):

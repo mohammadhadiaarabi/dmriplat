@@ -123,6 +123,7 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
       <button data-t="qa">QA report</button>
       <button data-t="study">Study</button>
       <button data-t="tracts">Tracts</button>
+      <button data-t="figures">Figures</button>
       <button data-t="export">Export</button>
       <button data-t="models">Models</button>
     </nav>
@@ -160,6 +161,7 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
     <div class="tab" id="tab-qa"></div>
     <div class="tab" id="tab-study"></div>
     <div class="tab" id="tab-tracts"></div>
+    <div class="tab" id="tab-figures"></div>
     <div class="tab" id="tab-export"></div>
     <div class="tab" id="tab-models"></div>
   </section>
@@ -234,7 +236,7 @@ async function showTab(t) {
     }
   }
   ({overview: renderOverview, run: renderRun, jobs: renderJobs, viewer: initViewer, bundles: renderBundles,
-    connectome: renderConnectome, qa: renderQA, study: renderStudy, tracts: renderTracts, export: renderExport, models: renderModels})[t]?.();
+    connectome: renderConnectome, qa: renderQA, study: renderStudy, tracts: renderTracts, figures: renderFigures, export: renderExport, models: renderModels})[t]?.();
 }
 
 
@@ -463,6 +465,112 @@ async function saveTractFig(kind) {
   const img = new Image(), w = +clone.getAttribute('width'), h = +clone.getAttribute('height'), k = 3;
   img.onload = () => { const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.scale(k, k); g.drawImage(img, 0, 0); c.toBlob(b => dl(b, name + '.png'), 'image/png'); };
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(txt);
+}
+
+// ------------------------------------------------------------------ figures on a template brain (yabplot)
+let FG = {kind: 'cortex', who: 'analysis', atlas: '', metric: '', source: '', tmetric: 'FA', weight: 'sift2', top: 5, lo: '', hi: '',
+          file: '', text: '', info: null, value: '', p: '', alpha: 0.05, opt: null, res: null, busy: false};
+const FKIND = {cortex: ['Cortex', 'One measure in each region of the cortex: FA, MD, NODDI… or how strongly a region is connected.'],
+  tracts: ['Tracts', 'Each white-matter tract coloured by its average value.'],
+  network: ['Network', 'The strongest connections between cortical regions.'],
+  table: ['Your statistics', 'A column of a CSV made in SPSS, JASP or R (t, effect size…), by tract or by region.']};
+async function renderFigures() {
+  const el = $('#tab-figures');
+  try { FG.opt = await api('/api/brain/options'); } catch (e) { el.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  const O = FG.opt;
+  if (!O.installed) {
+    el.innerHTML = `<div class="card"><h3>Figures on a template brain</h3>
+      <p>Draw your results on a standard brain for a talk or a paper: a measure on the cortex, the tracts coloured by their values, the
+        strongest connections of the network, or a table from your statistics software.</p>
+      <p class="muted">This needs an extra package, <b>yabplot</b> (open source, MIT licence). It takes about 800 MB of disk space and is not needed for
+        anything else in dmriplat.</p>
+      <button class="b primary" id="fgInst">Install</button><pre class="log" id="fgLog" style="display:none"></pre></div>`;
+    $('#fgInst').onclick = async () => {
+      const l = $('#fgLog'); l.style.display = ''; l.textContent = 'installing… (a few minutes; keep this page open)'; $('#fgInst').disabled = true;
+      let r; try { r = await post('/api/models/install', {name: 'brainfigures'}); } catch (e) { r = {returncode: 1, output: e.message}; }
+      if (r.returncode === 0) return renderFigures();
+      l.textContent = '✗ not installed:\n\n' + (r.output || ''); $('#fgInst').disabled = false; };
+    return;
+  }
+  const atl = O[FG.kind === 'network' ? 'network' : 'cortex'], K = FG.kind;
+  if (!atl[FG.atlas]) FG.atlas = Object.keys(atl)[0] || '';
+  const mets = atl[FG.atlas] || [];
+  if (K === 'cortex' && !mets.includes(FG.metric)) FG.metric = mets[0] || '';
+  if (K === 'network' && !mets.includes(FG.weight)) FG.weight = mets[0] || '';
+  if (!O.tracts[FG.source]) FG.source = Object.keys(O.tracts)[0] || '';
+  const tm = O.tracts[FG.source] || [];
+  if (!tm.includes(FG.tmetric)) FG.tmetric = tm[0] || '';
+  const op = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
+  const fld = (n, h) => `<div class="field"><span>${n}</span>${h}<span></span></div>`;
+  const who = fld('Scans', `<select data-f="who">${op('analysis', `average of the analysis sample (${O.n_sample})`, FG.who)}${op('processed', 'average of every processed scan not excluded', FG.who)}
+    ${Object.entries(O.groups).map(([c, vs]) => `<optgroup label="${esc(c)}">${vs.map(v => op(`by|${c}|${v}`, `average: ${c} = ${v}`, FG.who)).join('')}</optgroup>`).join('')}
+    <optgroup label="one scan">${O.scans.map(x => op('scan|' + x, x, FG.who)).join('')}</optgroup></select>`);
+  const none = t => `<p class="muted">${t}</p>`;
+  let form = '', ok = true;
+  if (K === 'cortex') { ok = !!FG.atlas; form = ok ? who + fld('Atlas', `<select data-f="atlas">${Object.keys(atl).map(a => op(a, a, FG.atlas)).join('')}</select>`)
+      + fld('Measure', `<select data-f="metric">${mets.map(m => op(m, m.startsWith('node:') ? 'network: ' + O.nodal[m.slice(5)] : m, FG.metric)).join('')}</select>`)
+    : none('No scan has cortical regions yet. In Run pipeline, tick <b>Map connections between brain regions</b> (atlas schaefer-…-7 or dk-t1).'); }
+  if (K === 'tracts') { ok = !!FG.source; form = ok ? who + (Object.keys(O.tracts).length > 1 ? fld('Profiles', `<select data-f="source">${Object.keys(O.tracts).map(a => op(a, a, FG.source)).join('')}</select>`) : '')
+      + fld('Measure', `<select data-f="tmetric">${tm.map(m => op(m, m, FG.tmetric)).join('')}</select>`)
+    : none('No scan has named tracts yet. In Run pipeline, tick <b>Study named white-matter tracts</b>.'); }
+  if (K === 'network') { ok = !!FG.atlas; form = ok ? who + fld('Atlas', `<select data-f="atlas">${Object.keys(atl).map(a => op(a, a, FG.atlas)).join('')}</select>`)
+      + fld('Connections', `<select data-f="weight">${mets.map(m => op(m, O.weights[m], FG.weight)).join('')}</select>`)
+      + fld('Draw', `<select data-f="top">${[1, 2, 5, 10, 20].map(t => op(String(t), `the strongest ${t} %`, String(FG.top))).join('')}</select>`)
+    : none('No scan has a network yet. In Run pipeline, tick <b>Map connections between brain regions</b>.'); }
+  if (K === 'table') {
+    const I = FG.info; ok = !!I;
+    form = `<div class="row" style="margin:6px 0"><button class="b" onclick="$('#fgFile').click()">Choose a CSV…</button><input type="file" id="fgFile" accept=".csv,.tsv,.txt" style="display:none">
+        <span class="muted">${esc(FG.file || 'one row per tract (AF_left) or cortical region (7Networks_LH_Vis_1, lh_insula)')}</span></div><div id="fgErr"></div>`;
+    if (I) form += `<p style="font-size:13px;margin:4px 0"><span class="ok">${I.matched} of ${I.rows} rows</span> are ${I.where === 'tracts' ? 'tracts' : 'regions of ' + esc(I.where)} (column <b>${esc(I.name)}</b>).
+        ${I.unmatched.length ? `<span class="warn">Not drawn: ${esc(I.unmatched.slice(0, 8).join(', '))}${I.unmatched.length > 8 ? '…' : ''}</span>` : ''}</p>`
+      + fld('Colour by', `<select data-f="value">${I.numeric.map(c => op(c, c, FG.value)).join('')}</select>`)
+      + fld('p values', `<select data-f="p">${op('', '— draw every value', FG.p)}${I.numeric.map(c => op(c, c, FG.p)).join('')}</select>`)
+      + (FG.p ? fld('Draw only p <', `<input type="number" data-f="alpha" value="${esc(FG.alpha)}" min="0" max="1" step="0.01" style="width:90px">`) : '');
+  }
+  el.innerHTML = `<div class="card"><h3>Figures on a template brain</h3>
+    <p class="muted" style="margin-top:0;font-size:13px">For a talk or a paper. The brain in the picture is a standard one, <b>not the person's own anatomy</b>:
+      check each scan in the Viewer first. dmriplat draws the values; it does not test them.</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px">${Object.entries(FKIND).map(([k, [n]]) => `<button class="b ${k === K ? 'primary' : ''}" data-k="${k}">${n}</button>`).join('')}</div>
+    <p style="font-size:13px;margin:8px 0">${FKIND[K][1]}</p>${form}
+    ${ok ? `<div class="field"><span>Colour range</span><span><input type="text" data-f="lo" value="${esc(FG.lo)}" placeholder="automatic" style="width:90px"> to
+        <input type="text" data-f="hi" value="${esc(FG.hi)}" placeholder="automatic" style="width:90px"> <span class="muted" style="font-size:12px">use the same range to compare two figures</span></span><span></span></div>
+      <div class="row" style="margin-top:12px"><button class="b primary" id="fgGo" ${FG.busy ? 'disabled' : ''}>Draw</button><span class="muted" id="fgMsg" style="font-size:12px">${FG.busy ? 'drawing…' : ''}</span></div>` : ''}</div>
+  <div id="fgOut"></div>`;
+  $$('#tab-figures [data-k]').forEach(b => b.onclick = () => { FG.kind = b.dataset.k; FG.res = null; FG.lo = FG.hi = ''; renderFigures(); });
+  $$('#tab-figures [data-f]').forEach(i => i.onchange = () => { const f = i.dataset.f; FG[f] = i.value;
+    if (['metric', 'tmetric', 'weight', 'value'].includes(f)) FG.lo = FG.hi = '';      // another unit
+    if (!['lo', 'hi', 'alpha'].includes(f)) renderFigures(); });
+  if ($('#fgFile')) $('#fgFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    FG.file = f.name; FG.info = null; FG.res = null;
+    try { FG.text = await f.text(); FG.info = await post('/api/brain/table', {table: FG.text}); FG.value = FG.info.value; FG.p = FG.info.p || ''; await renderFigures(); }
+    catch (x) { await renderFigures(); $('#fgErr').innerHTML = `<p class="bad">${esc(x.message)}</p>`; } };
+  if ($('#fgGo')) $('#fgGo').onclick = drawFigure;
+  showFigure();
+}
+async function drawFigure() {
+  const w = FG.who.split('|'), who = w[0] === 'scan' ? {scan: w.slice(1).join('|')} : w[0] === 'by' ? {by: w[1], value: w.slice(2).join('|')} : {sample: w[0]};
+  const q = {kind: FG.kind, lo: FG.lo, hi: FG.hi};
+  if (FG.kind === 'table') Object.assign(q, {table: FG.text, file: FG.file, value: FG.value, p: FG.p, alpha: FG.p ? FG.alpha : null});
+  else Object.assign(q, {who, atlas: FG.atlas, source: FG.source, weight: FG.weight, top: +FG.top, metric: FG.kind === 'tracts' ? FG.tmetric : FG.metric});
+  if (FG.kind === 'tracts') delete q.atlas; if (FG.kind !== 'tracts') delete q.source; if (FG.kind === 'network') delete q.metric; else delete q.weight;
+  FG.busy = true; FG.res = null; $('#fgOut').innerHTML = ''; $('#fgGo').disabled = true; $('#fgMsg').textContent = 'drawing… (10–60 seconds)';
+  try { FG.res = await post('/api/brain/figure', q); } catch (e) { FG.res = {error: e.message}; }
+  FG.busy = false;
+  if ($('#fgGo')) { $('#fgGo').disabled = false; $('#fgMsg').textContent = ''; }
+  showFigure();
+}
+function showFigure() {
+  const o = $('#fgOut'), R = FG.res; if (!o || !R) return;
+  if (R.error) { o.innerHTML = `<div class="card"><p class="bad" style="margin:0">${esc(R.error)}</p></div>`; return; }
+  const u = fileUrl(R.png);
+  o.innerHTML = `<div class="card"><img src="${u}?t=${Date.now()}" alt="${esc(R.title)}" style="width:100%;background:#fff;border-radius:6px">
+    ${R.notes.length ? `<p class="muted" style="font-size:12px">${R.notes.map(esc).join('<br>')}</p>` : ''}
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><a class="b" href="${u}" download>Save figure (PNG)</a><a class="b" href="${fileUrl(R.csv)}" download>Save values (CSV)</a>
+      <button class="b" id="fgCopy">Copy caption and references</button></div>
+    <p class="muted" style="font-size:12px;overflow-wrap:anywhere">Also saved in ${esc(FG.opt.folder)}</p>
+    <details><summary style="font-size:13px">Caption, references and acknowledgement</summary><pre class="log" style="white-space:pre-wrap">${esc(R.text)}</pre></details></div>`;
+  $('#fgCopy').onclick = async () => { try { await navigator.clipboard.writeText(R.text); $('#fgCopy').textContent = 'Copied'; } catch (e) { $('#fgOut details').open = true; } };
 }
 
 // ------------------------------------------------------------------ export for analysis elsewhere
@@ -1323,6 +1431,7 @@ async function renderModels() {
     ${row('synb0', 'Synb0-DisCo networks (MIT) — distortion correction without a reverse scan', `<button class="b" onclick="installModel('synb0')">Install</button>`)}
     ${row('greedy', 'Fast registration (Greedy, Apache-2.0) — T1 normalisation and T1→DWI alignment ~2.5× faster for connectomes', `<button class="b" onclick="installModel('greedy')">Install</button>`)}
     ${row('brainchop', "T1 parcellation without FreeSurfer (BrainChop, MIT): the subject's own Desikan-Killiany atlas (dk-t1, 84 nodes)", `<button class="b" onclick="installModel('brainchop')">Install</button>`)}
+    ${row('brainfigures', 'Figures on a template brain (yabplot, MIT) — cortex, tracts, networks and your own statistics, in the Figures tab; about 800 MB with its 3D library', `<button class="b" onclick="installModel('brainfigures')">Install</button>`)}
     ${row('kernels', 'Fast compiled kernels (Rust) — tractography and AutoTrack 5–10× faster; needs the Rust compiler (rustup.rs) once', `<button class="b" onclick="installModel('kernels')">Compile and install</button>`)}
     ${row('niivue_local', 'NiiVue viewer (BSD-2) cached for offline use', '')}
   </table><pre class="log" id="instLog" style="display:none"></pre></div>

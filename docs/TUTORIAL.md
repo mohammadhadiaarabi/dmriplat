@@ -92,7 +92,7 @@ app opens in your browser at `http://127.0.0.1:8765`.
 - **Subjects** (left): the scans in your workspace.
 - **Tabs** (top): what you can do with the selected subject — from *Overview* and *Run pipeline*
   to the results of one scan (*Viewer*, *Bundles*, *Connectome*, *QA report*) and of the whole
-  study (*Study*, *Tracts*, *Export*).
+  study (*Study*, *Tracts*, *Figures*, *Export*).
 - **Badges** (top right): the optional parts that are installed (green ✓), for example
   `tractseg ✓` or `synb0 ✓`. The **Models** tab installs the missing ones.
 - **Quit** (top right): stops dmriplat. Closing the browser tab does *not* stop it: you can close
@@ -428,6 +428,32 @@ summary(lm(bundle_tractseg_csd_AF_left_FA ~ group + age + sex, data = d))
 
 The table has more than 1000 measures. If you test many of them, some will look "significant" by
 chance: choose your measures **before** you look, or correct for the number of tests.
+
+### 9.6 Draw your results on a brain
+
+The **Figures** tab makes pictures for a talk or a paper.
+
+1. Open **Figures** and click **Install** (only the first time; about 800 MB).
+2. Choose **Tracts**. *Scans*: the average of the analysis sample. *Measure*: `FA`. Click **Draw**.
+3. Try **Cortex** and **Network** too.
+
+![Mean FA of each tract on a template brain](images/tutorial/17_figures.png)
+
+> The brain in the picture is a **standard brain**, not the brain of your participants. It shows
+> *values*. To check a real scan, use the Viewer.
+
+**Your statistics** draws a table you made in SPSS, JASP or R. It needs one row per tract and at
+least one column with numbers, for example:
+
+| tract | t | p |
+|---|---|---|
+| AF_left | 2.4 | 0.02 |
+| AF_right | 0.6 | 0.55 |
+
+Choose the file, choose which column gives the colour, and draw only the tracts with p below 0.05 if
+you like. Correct p for the number of tests first. (The numbers in this small table are invented.)
+
+**Copy caption and references** gives you the text to put under the figure, with the papers to cite.
 
 ---
 

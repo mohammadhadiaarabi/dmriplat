@@ -135,3 +135,7 @@ def main(argv=None) -> int:
     render_bundles(a.inputs, a.mask, a.out, a.views.split(","), a.max_per_bundle, a.orientation_colours)
     print(f"wrote {a.out}")
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

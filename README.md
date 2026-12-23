@@ -153,6 +153,7 @@ For teaching and for papers, the report also has:
 * **Glossary**: what every map measures, its units, typical values and how to read it; the full
   names of the 72 TractSeg bundles and the cerebellar pathways; what each processing step does.
   The viewer shows the explanation of the selected map.
+* **Figures** (optional): cortex, tracts, networks or your own statistics on a template brain, for talks and papers.
 
 ## Documentation
 

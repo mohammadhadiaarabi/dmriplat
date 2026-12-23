@@ -482,9 +482,10 @@ def _region_names(nodes_tsv: Path) -> dict:
     return {int(r["index"]): r for r in _tsv(nodes_tsv) if str(r.get("index", "")).isdigit()}
 
 
-def region_means(out_dir, maps: dict, log=lambda m: None) -> list:
+def region_means(out_dir, maps: dict, log=lambda m: None, only: str | None = None) -> list:
     """Mean and median of each map in each region of each atlas the scan has, in the scan's own
-    space (the atlas on the T1 grid, the map read at each atlas voxel, inside the brain mask)."""
+    space (the atlas on the T1 grid, the map read at each atlas voxel, inside the brain mask);
+    ``only``: one atlas."""
     out = Path(out_dir)
     atl = []
     t1d = t1_route(out)
@@ -495,6 +496,8 @@ def region_means(out_dir, maps: dict, log=lambda m: None) -> list:
     for f in sorted((out / "CEREBELLUM").glob("T1w_cerebellum-*_space-dwi.nii.gz")) if (out / "CEREBELLUM").is_dir() else []:
         a = f.name[len("T1w_"): -len("_space-dwi.nii.gz")]
         atl.append((a, f, out / "CEREBELLUM" / f"{a}_nodes.tsv"))
+    if only:
+        atl = [x for x in atl if x[0] == only]
     if not atl or "mask" not in maps:
         return []
     loaded = {k: _load(p) for k, p in maps.items()}

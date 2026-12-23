@@ -626,6 +626,38 @@ offline and in subject space. Off-screen (software OpenGL), translucent surfaces
 dropped unpredictably from panels, so the surface is rendered opaque separately and blended
 behind the tracts.
 
+## Figures on a template brain (`dmri-brain`, Figures tab)
+
+Results drawn with yabplot (Anijärv 2026, J Open Source Softw 11(128):11157; MIT; optional:
+`dmri-models install brainfigures`). yabplot is installed and called, not copied.
+
+* **Cortex**: the mean of a map in each region, read in the scan's own space (the same numbers as
+  `tables/regions.csv` of the export), or a nodal measure of the connectome. Regions less than
+  50 % inside the diffusion brain mask are left out (grey).
+* **Tracts**: the mean along each TractSeg bundle (as in `tables/measures.csv`).
+* **Network**: the strongest connections, in % of the connections above zero. SIFT2 weights and
+  counts are coloured by log₁₀(weight + 1). Averages are made before the threshold.
+* **Your statistics**: a CSV or TSV with one row per tract or region. The column of names, the atlas
+  and the value and p columns are found automatically and can be changed. A name that is there twice
+  is refused, because the table then has more than one test per tract.
+
+Averages are over the scans that have the value; the CSV beside each figure says how many. Values
+with both signs get a red–blue scale with zero in the middle. Set the same colour range for figures
+that will be compared.
+
+```
+dmri-brain --workspace ~/dmriplat_workspace --kind tracts --metric FA -o fa.png
+dmri-brain --table stats.csv --value t --p p_fdr --alpha 0.05 -o t_values.png
+```
+
+**Limits**: the surface, the regions and the bundles are templates, so the figures say nothing about
+an individual's anatomy. The template's right bundles are mirror images of the left ones. Only
+atlases with a matching template surface can be drawn (Schaefer 100, 200, 300, 400 and 1000 with 7
+networks; `dk-t1`); subcortical and cerebellar regions are not drawn. The templates are downloaded
+once (about 5 MB, github.com/teanijarv/yabplot-data) and keep their own licences: Schaefer (MIT and
+BSD-3), Desikan-Killiany (BSD-3 and FreeSurfer), bundles (CC BY 4.0), surface (WU-Minn HCP open
+access terms: cite and acknowledge as in the caption text).
+
 ## Tract profiles (`dmri-tractometry`, `--tractometry`, workflow module `tractometry`)
 
 Every microstructure map the run produced (TENSOR: FA, MD, AD, RD; MICRO: DKI, free-water,

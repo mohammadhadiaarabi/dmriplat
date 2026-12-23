@@ -150,7 +150,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="dmri-models", description="Manage downloadable models.")
     sub = p.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("install", help="install a model set")
-    i.add_argument("name", choices=["synb0", "tractseg", "autotrack", "atlases", "t1template", "viewer", "kernels", "greedy", "brainchop", "cerebellum", "all"],
+    i.add_argument("name", choices=["synb0", "tractseg", "autotrack", "atlases", "t1template", "viewer", "kernels", "greedy", "brainchop", "cerebellum", "brainfigures", "all"],
                    help="all = atlases + t1template + viewer (+ tractseg when --from is given or it is missing)")
     i.add_argument("--from", dest="source", help="synb0: local copy of the Synb0-DISCO repository; "
                                                  "tractseg: the downloaded best_weights_ep220.npz; "
@@ -209,6 +209,9 @@ def main(argv=None) -> int:
         elif a.name == "cerebellum":
             from ..cerebellum import install as cb_install
             out = cb_install()
+        elif a.name == "brainfigures":
+            from ..brain_figures import install as bf_install
+            out = bf_install()
         elif a.name == "brainchop":
             import subprocess
             subprocess.run([sys.executable, "-m", "pip", "install", "brainchop>=1.1"], check=True, **NO_WINDOW)

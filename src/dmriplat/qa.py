@@ -804,17 +804,21 @@ def _autotrack_page(pdf, steps: dict, mask_path) -> None:
     ats = steps.get("autotrack", {})
     if not ats:
         return
+    import subprocess
+    import sys
     import tempfile
+    from ._subproc import NO_WINDOW
     fig = plt.figure(figsize=A4)
     fig.suptitle("Atlas-guided bundle tracking (after DSI Studio AutoTrack)", fontsize=11)
     n = len(ats)
     gs = fig.add_gridspec(2 * n, 1, height_ratios=[1, 1.6] * n)
     for r, (name, t) in enumerate(ats.items()):
         try:
-            from .viz3d import render_bundles
-            with tempfile.TemporaryDirectory() as td:
-                png = render_bundles([t["dir"]], mask_path, f"{td}/v.png", ["left_lateral", "superior", "right_lateral"],
-                                     max_per_bundle=300)
+            with tempfile.TemporaryDirectory() as td:   # own process: a graphics crash must not stop the report
+                png = f"{td}/v.png"
+                subprocess.run([sys.executable, "-m", "dmriplat.viz3d", str(t["dir"]), "--mask", str(mask_path), "-o", png,
+                                "--views", "left_lateral,superior,right_lateral", "--max-per-bundle", "300"],
+                               check=True, capture_output=True, timeout=600, **NO_WINDOW)
                 ax = fig.add_subplot(gs[2 * r])
                 ax.axis("off")
                 ax.imshow(plt.imread(str(png)))
