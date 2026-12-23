@@ -449,9 +449,32 @@ def job_progress(log: Path) -> dict:
             m = STEP_RE.match(line.strip())
             if m:
                 steps.append(m.group(1))
-            if line.strip():
-                last = line.strip()
+            t = line.strip()
+            # a run ends with a summary printed as JSON: say how long it took, not its last bracket
+            m = re.fullmatch(r'"total_minutes": ([\d.]+),?', t)
+            if m:
+                last = f"finished in {m.group(1)} min"
+            elif t and not re.fullmatch(r"[\[\]{}],?", t):
+                last = t
     return {"steps": steps, "last_line": last[-300:]}
+
+
+def clear_jobs(ws, jid: str | None = None) -> int:
+    """Takes finished jobs (or one) and their logs off the Jobs list. Queued and running jobs stay, and
+    so do all results: they are in the scans' folders."""
+    gone = []
+
+    def drop(d):
+        for k in [jid] if jid else list(d["jobs"]):
+            if k in d["jobs"] and d["jobs"][k]["status"] not in ("queued", "running"):
+                gone.append(d["jobs"].pop(k)["id"])
+    ws.update(drop)
+    for k in gone:
+        try:
+            (Path(ws.root) / "jobs" / f"{k}.log").unlink(missing_ok=True)
+        except OSError:                    # open in another program (Windows)
+            pass
+    return len(gone)
 
 
 # ----------------------------------------------------------------------------- results
@@ -1145,6 +1168,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.ws.update(lambda d: d["jobs"].__setitem__(jid, job))
                     created.append(job)
                 return self._json(created)
+            if api == ["jobs", "clear"]:
+                return self._json({"cleared": clear_jobs(self.ws, body.get("id"))})
             if len(api) == 3 and api[0] == "jobs" and api[2] == "cancel":
                 return self._json({"cancelled": self.runner.cancel(api[1])})
             if len(api) == 3 and api[0] == "subjects" and api[2] == "update":  # edit fields of a subject

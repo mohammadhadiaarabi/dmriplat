@@ -2,6 +2,11 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.34.1
+
+- Jobs tab: **Clear finished** empties the list, and × removes one job. Only the history and its logs go; results, and queued or running jobs, stay.
+- Jobs tab: a finished run says how long it took instead of “}”.
+
 ## 0.34.0
 
 Figures of your results on a template brain, drawn with [yabplot](https://github.com/teanijarv/yabplot) (Anijärv 2026, MIT).

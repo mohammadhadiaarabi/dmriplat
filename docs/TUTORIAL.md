@@ -179,6 +179,8 @@ laptop (46 minutes on the two-core computer used for this tutorial). While it ru
 
 When the job shows **done**, the subject on the left says *done*.
 
+To tidy the list later, click **Clear finished**. It removes only the history; your results stay.
+
 ---
 
 ## 7. Look at the results

@@ -492,6 +492,7 @@ async function renderFigures() {
       l.textContent = '✗ not installed:\n\n' + (r.output || ''); $('#fgInst').disabled = false; };
     return;
   }
+  if (!$('#fgGo')) refreshStatus();     // the badge at the top, if it was installed while the page was open
   const atl = O[FG.kind === 'network' ? 'network' : 'cortex'], K = FG.kind;
   if (!atl[FG.atlas]) FG.atlas = Object.keys(atl)[0] || '';
   const mets = atl[FG.atlas] || [];
@@ -979,12 +980,14 @@ function hintFor(line) {
 }
 async function renderJobs() {
   const el = $('#tab-jobs');
-  const jobs = await api('/api/jobs');
-  el.innerHTML = `<div class="card"><h3>Jobs</h3><table><tr><th>subject</th><th>status</th><th>progress</th><th>started</th><th></th></tr>${jobs.map(j => `<tr>
+  const jobs = await api('/api/jobs'), old = jobs.filter(j => !['queued', 'running'].includes(j.status));
+  if (logJob && !jobs.some(j => j.id === logJob)) logJob = null;
+  el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h3>Jobs</h3>${old.length ? `<button class="b" onclick="clearJobs()" title="Results are kept">Clear finished (${old.length})</button>` : ''}</div>
+    ${jobs.length ? '' : '<p class="muted">No jobs. Start one in <b>Run pipeline</b>.</p>'}<table ${jobs.length ? '' : 'style="display:none"'}><tr><th>subject</th><th>status</th><th>progress</th><th>started</th><th></th></tr>${jobs.map(j => `<tr>
     <td>${esc(j.subject)}</td><td><span class="badge ${j.status}">${j.status}</span></td>
     <td class="steps">${(j.steps || []).slice(-6).map(s => `<span>${esc(s)}</span>`).join('')}<div class="muted" style="font-size:11px">${esc(j.last_line || '')}</div>${j.status === 'failed' ? `<div class="bad" style="font-size:11px">${esc(hintFor(j.last_line || ''))}</div>` : ''}</td>
     <td class="muted">${j.started ? new Date(j.started * 1000).toLocaleString() : ''}</td>
-    <td><button class="b" onclick="showLog('${j.id}')">Log</button>${['queued', 'running'].includes(j.status) ? ` <button class="b" onclick="cancelJob('${j.id}')">Cancel</button>` : ''}</td></tr>`).join('')}</table></div>
+    <td style="white-space:nowrap"><button class="b" onclick="showLog('${j.id}')">Log</button>${['queued', 'running'].includes(j.status) ? ` <button class="b" onclick="cancelJob('${j.id}')">Cancel</button>` : ` <button class="b" onclick="clearJobs('${j.id}')" title="Remove from this list (results are kept)" aria-label="Remove from this list">×</button>`}</td></tr>`).join('')}</table></div>
     <div class="card"><h3>Log <span class="muted" id="logName"></span></h3><pre class="log" id="log">Select a job.</pre></div>`;
   if (logJob) showLog(logJob, true);
   clearTimeout(logTimer);
@@ -997,6 +1000,10 @@ async function showLog(id, keep) {
   const r = await api(`/api/jobs/${id}/log?offset=${logOff}`);
   const pre = $('#log'); if (!pre) return;
   pre.textContent += r.text; logOff = r.offset; pre.scrollTop = pre.scrollHeight; $('#logName').textContent = id;
+}
+async function clearJobs(id) {
+  if (!id && !confirm('Clear the finished jobs and their logs from this list?\n\nYour results are kept. Queued and running jobs stay.')) return;
+  await post('/api/jobs/clear', id ? {id} : {}); await refreshSubjects(); renderJobs();
 }
 async function cancelJob(id) { await post(`/api/jobs/${id}/cancel`); renderJobs(); }
 
