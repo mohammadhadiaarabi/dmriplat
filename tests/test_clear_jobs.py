@@ -19,7 +19,7 @@ def test_clear_keeps_unfinished_jobs_and_results(tmp_path):
 
 def test_last_line_of_a_finished_run(tmp_path):
     log = tmp_path / "x.log"
-    log.write_text('── QA report  [10:28:21]\n{\n "modules": [\n  "import"\n ],\n "total_minutes": 1.5\n}\n')
+    log.write_text('── QA report  [10:28:21]\n{\n "modules": [\n  "import"\n ],\n "total_minutes": 1.5\n}\n', encoding="utf-8")
     assert job_progress(log)["last_line"] == "finished in 1.5 min"
-    log.write_text("error: no such file\n")
+    log.write_text("error: no such file\n", encoding="utf-8")
     assert job_progress(log)["last_line"] == "error: no such file"
