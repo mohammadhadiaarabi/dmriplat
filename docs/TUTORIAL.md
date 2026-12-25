@@ -8,8 +8,16 @@ You do not need to know diffusion MRI or programming.
 - **Part A, one scan** (sections 1–8): about two hours, most of it waiting for the computer.
 - **Part B, several people** (section 9): about two more hours, again mostly waiting.
 
-Every number and picture below comes from really doing these steps with dmriplat 0.33. Yours should
-be very close, but small differences between computers are normal.
+Every number and picture below comes from really doing these steps. The images were cleaned and the
+tracts found with dmriplat 0.33; the brain network, the brain regions and the export were done again
+with 0.35, which aligns the brain to the standard (MNI) space much better. Yours should be very close,
+but small differences between computers are normal.
+
+> **You already used dmriplat 0.34 or older?** Process your scans again before you compare networks,
+> atlas regions, the cerebellum or maps in MNI space: do not mix old and new results. Use *Already
+> preprocessed here* ([section 8](#8-add-an-analysis-later-without-starting-again)), so the images are
+> not cleaned again. FA and MD maps and the TractSeg tracts do not change. Kurtosis (DKI) maps changed in
+> 0.36: process them again too, if you use them.
 
 **Contents**
 
@@ -239,7 +247,8 @@ folder (you can send it to someone). Look first at:
 2. **Advice for this data** — what this acquisition can and cannot support.
 3. **Data quality** — head motion over the scan, and the slices that were replaced.
 4. **Image viewer** — before/after distortion correction, the brain mask.
-5. **Glossary** — every map, step and tract explained.
+5. **Anatomy & connectome** — after you add a network: is the brain well aligned? See section 8.
+6. **Glossary** — every map, step and tract explained.
 
 ### 7.5 Methods & references: for your report or paper
 
@@ -282,18 +291,56 @@ kept, so you can add another analysis without repeating it. Here we add the brai
 2. Question 1: tick **Map connections between brain regions**; untick the others.
 3. Question 3: tick **Already preprocessed here: don't preprocess again**.
 4. Look at *Your pipeline*: everything under **Clean the images** is now dashed (it will not run).
-5. Click **Queue this pipeline**. It took 25 minutes here.
+5. Click **Queue this pipeline**. It took 29 minutes here, on two cores and without a graphics card.
 
 ![Adding a network to a scan that was already preprocessed](images/tutorial/11_skip_preprocessing.png)
 
 When it is done, open **Connectome** and go back to [section 7.3](#73-connectome-the-brain-network).
 Your earlier maps, tracts and quality checks are still there.
 
-**No T1? You can still compare brain regions.** Install **synthseg** once in the **Models** tab
-(53 MB). In step 2, tick **Compare brain regions (no T1 needed)**. dmriplat finds 32 regions, such as
-the thalamus and the hippocampus, on the diffusion scan itself and averages FA, MD and the other maps
-in each one. The table is in the QA report under *Brain regions*. Use these averages, but not the
-region volumes: volumes from a diffusion scan are not exact.
+**Check the alignment before you use the network.** The regions come from a standard brain (MNI),
+which dmriplat fits to this person's T1. Open **QA report → Anatomy & connectome** and click the
+picture *T1: template registration*:
+
+![The alignment of CON01, with its numbers below](images/tutorial/19_alignment.png)
+
+- The **red line** must follow the edge of the brain.
+- The **yellow lines** must follow the shape of the brain in the FA map.
+- Under the picture, in the line *template pass2*, *nonlinear r* must be higher than *affine r*
+  (here 0.69 → 0.90). It says how similar the two brains are after the fit; 1 is identical.
+- A red **WARNING** means the fit is poor: do not use the network, atlas regions or MNI maps.
+
+### 8.1 Average values in brain regions (no T1 needed)
+
+How high is FA in the thalamus, or MD in the hippocampus? dmriplat can find 32 brain regions on the
+diffusion scan itself, so this works even for people **without a T1**.
+
+1. Open **Models**, find **synthseg** and click **Install** (once; 53 MB). It needs about 4 GB of free
+   memory when it runs.
+2. **Run pipeline → Guided**: tick only **Compare brain regions (no T1 needed)**, and in question 3
+   **Already preprocessed here**.
+3. Click **Queue this pipeline**. When it is done, open **QA report → Anatomy & connectome**.
+
+![The brain regions of CON01 and the average of each map](images/tutorial/18_regions.png)
+
+Here are the averages of CON01, for the left and the right side of the brain:
+
+| Region | FA left | FA right | MD left | MD right |
+|---|---|---|---|---|
+| Thalamus | 0.35 | 0.35 | 0.78 | 0.82 |
+| Hippocampus | 0.17 | 0.16 | 1.06 | 1.11 |
+| White matter | 0.41 | 0.41 | 0.72 | 0.73 |
+| Fluid (lateral ventricle) | 0.19 | 0.17 | 2.74 | 2.69 |
+
+MD is in 10⁻³ mm²/s. Water moves most freely in fluid, so MD is highest there.
+
+Look at the picture first: the colours must fit the brain. Then use the table, or `REGIONS/regions.tsv`
+in the subject's folder; the averages are also in the exported tables (section 9.5).
+
+- Use the **averages**, not the region volumes: volumes from a diffusion scan are not exact.
+- With a T1, the network step gives finer regions (section 8).
+- Ignore NDI and ODI in the ventricles: they describe nerve fibres, and there are none in fluid.
+- For research only, not for clinical use (licence of the SynthSeg model).
 
 > **My data was already preprocessed elsewhere** is a different box: use it for data that were
 > cleaned with other software before you got them, for example from the Human Connectome Project.
@@ -412,7 +459,8 @@ Excel, Python).
 | `sub-…/`, `group/` | Maps in standard (MNI) space, for voxel-wise analysis in FSL or SPM |
 | `figures/` | One picture per scan to check the alignment. Look at every one |
 
-(Maps in MNI space need the network step of section 8, which aligns each person's T1.)
+(Maps in MNI space need the network step of section 8, which aligns each person's T1.) If the page says
+that a scan was *aligned to MNI by dmriplat 0.34 or older*, process that scan again before you use its maps.
 
 In our two people, mean FA is:
 
@@ -483,7 +531,9 @@ you like. Correct p for the number of tests first. (The numbers in this small ta
    CON01's. Which scan is better, and which numbers tell you?
 7. **Another measure.** In *Tracts*, change *Measure* from FA to MD. Where FA is high, is MD high or
    low? Then try `NODDI_ODI`.
-8. **Read the Methods.** In *Methods & references*, find how much the subject moved, how many
+8. **Regions.** Do section 8.1 for CON03 as well. Compare FA and MD of the left and right thalamus and
+   hippocampus in both people. Why must you not call a difference between two people a "finding"?
+9. **Read the Methods.** In *Methods & references*, find how much the subject moved, how many
    slices were replaced, and which reference describes each correction.
 
 ---
@@ -531,6 +581,10 @@ Several people: add each one, tick them together in *Run pipeline*, then follow
 | **"no preprocessed series"** when you queue | You ticked *Already preprocessed here* for a scan that was never processed. Untick it. |
 | **"no scans in the analysis sample"** in Export | Every scan still waits for a decision: open **Study** and accept or exclude them ([section 9.3](#93-decide-which-scans-are-good-enough)). |
 | The reverse scan was not found | Read the note in the scan's *Overview*. If you know it is the right file, choose it under **Edit…**. |
+| Export says **kurtosis maps were made in two ways** | Some scans were processed before 0.36. Process them again (*Already preprocessed here*) before you compare kurtosis. |
+| **"the alignment to MNI is poor"** (or *not better than a simple linear one*) | Look at the alignment picture ([section 8](#8-add-an-analysis-later-without-starting-again)). If the red line does not follow the brain, check that the T1 belongs to this person and shows the whole head. Do not use networks, atlas regions or MNI maps of this scan. |
+| The alignment takes several minutes | Normal without a graphics card (about 5 minutes per scan). The job's log says which device was used. |
+| macOS: the installer cannot find Python | dmriplat 0.35 needs Python 3.11–3.13. Install it from [python.org](https://www.python.org/downloads/), then run the installer again. |
 | Upgrading on Windows says an analysis is running | Wait until the job is done (or cancel it in *Jobs*), then run the installer again. |
 
 **Report a problem:** [github.com/mohammadhadiaarabi/dmriplat/issues](https://github.com/mohammadhadiaarabi/dmriplat/issues)

@@ -253,7 +253,7 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
         "tractseg": on["tractseg"], "autotrack": False, "tractometry": on["tractometry"], "markov": False,
         "markov_connectome": False, "autotrack_tracts": "", "connectome": on["connectome"], "surface_cortex": False,
         "t1_guided": on["t1_guided"], "cerebellum": on["cerebellum"], "regions": on["regions"],
-        "micro_dti": True, "micro_dki": on["micro_dki"], "micro_fwdti": on["micro_fwdti"], "micro_noddi": on["micro_noddi"],
+        "micro_dti": True, "micro_dki": on["micro_dki"], "dki_repair": True, "micro_fwdti": on["micro_fwdti"], "micro_noddi": on["micro_noddi"],
         "connectome_atlases": "schaefer-100-7" if quick else "schaefer-100-7,schaefer-400-7" + (",dk-t1" if on["t1_guided"] else ""),
         "connectome_streamlines": 50000 if quick else 200000 if thorough else 100000,
         "ec_model": "quadratic" if thorough else "linear", "eddy_iterations": 3 if quick else 5,
@@ -276,7 +276,7 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
     checks = {k: on.get(k, False) for k in ("denoise", "degibbs_auto", "bias", "micro_dti", "micro_dki", "micro_fwdti",
                                             "micro_noddi", "csd", "gqi", "track_on", "tractseg", "tractometry",
                                             "connectome", "t1_guided", "cerebellum", "regions")}
-    checks.update(fix_gradients=True, use_gpu=True, autotrack=False, markov=False, markov_connectome=False,
+    checks.update(dki_repair=True, fix_gradients=True, use_gpu=True, autotrack=False, markov=False, markov_connectome=False,
                   surface_cortex=False)
     minutes = sum(s["minutes"] for s in S)
     look: dict[str, list] = {}   # tab -> sections, in pipeline order: "Viewer: Tensor (DTI), Microstructure models"

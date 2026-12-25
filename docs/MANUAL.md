@@ -1098,13 +1098,32 @@ dmri-preproc dwi.nii.gz --reverse rev.nii.gz -o out/ --micro all      # or --mic
 | Model | Maps | Needs | Method |
 |---|---|---|---|
 | DTI | FA, MD, AD, RD | ≥ 6 directions; b ≤ 1500 (lowest shell if none) | weighted log-linear (Veraart 2013) |
-| DKI | MK, AK, RK, MKT, KFA | ≥ 2 shells, max b ≥ 1500 (b ≤ 3000 used) | weighted log-linear (Jensen 2005, Tabesh 2011); MKT (Hansen 2013), KFA (Glenn 2015); K clipped to [0, 3] |
+| DKI | MK, AK, RK, MKT, KFA | ≥ 2 shells, max b ≥ 1500 (b ≤ 3000 used) | weighted log-linear (Jensen 2005, Tabesh 2011); MKT (Hansen 2013), KFA (Glenn 2015); impossible voxels repaired (see below); K clipped to [0, 3] |
 | Free-water DTI | FW_F, FW_FA, FW_MD (FW_MD multi-shell only) | any shell ≤ 2000 | multi-shell: grid over f with a tensor fit per f, refined (Hoy 2014); single-shell: **experimental**, Pasternak 2009-style spatial regularisation anchored to a tissue-MD prior. FW-corrected maps are empty (NaN) where f > 0.9 |
 | NODDI | NDI (ICVF), ODI, FISO | ≥ 2 shells | Watson model (Zhang 2012), d∥ 1.7, d_iso 3.0 µm²/ms; μ from DTI, exhaustive search over (ODI, NDI) with closed-form FISO, then a local refinement (AMICO-like speed) |
 
 Requested models the acquisition cannot support are skipped and the reason is written to
 `<stem>_micro.json` (which also lists white-matter and low-FA-tissue medians of every map),
 shown in the QA report and in the GUI.
+
+**Repair of impossible kurtosis.** Kurtosis is positive in tissue. It comes out negative when noise,
+Gibbs ringing or motion makes the b = 0 signal too low. A voxel is called impossible when its mean
+kurtosis, before clipping, is negative, or when the apparent kurtosis is negative in more than 10 % of
+directions. Only in these voxels the b = 0 signal is raised to half-way between the value that gives
+zero and the value that gives the highest mean kurtosis (the MK-Curve of Zhang et al., NeuroImage
+2019;196:68-80), and the model is fitted again. A voxel whose curve does not show both points, or
+whose new fit is still not plausible, is left as it was and clipped. No smoothing.
+
+* The code is written from the paper; the authors' program was not used and not compared.
+* The published rule corrects every voxel whose b = 0 signal is below that half-way value. On ds001226 CON01 this
+  also changes 14.5 % of healthy voxels (by about +0.06), so dmriplat uses the stricter rule.
+* Test with a known answer: in 6000 healthy voxels per person (CON01, CON03) the b = 0 signal was
+  lowered on purpose. Median error of MK in the repaired voxels, before → after: 0.29–0.31 → 0.08 (10 % lower), 0.51–0.53 → 0.07
+  (20 % lower). AK, RK, MKT and KFA improve too. With only 5 % there is no gain (0.15–0.19 → the same),
+  but few voxels are then called impossible (about 1 %).
+* Averages change: MK in white matter +1.6 %, cortex +3 %, deep grey matter +4 to +8 %; KFA falls by 2 to 10 %. Use the same setting
+  for every scan of a study. Tested on two healthy adults and one protocol only.
+* Off: `--no-dki-repair`, or `dki_repair = false` for the `micro` module.
 
 Validation:
 

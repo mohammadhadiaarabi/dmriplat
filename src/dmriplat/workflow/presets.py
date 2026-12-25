@@ -51,7 +51,7 @@ def analysis_from_options(opt: dict) -> dict:
     s = [{"module": "tensor"}]
     models = [m for m in ("dti", "dki", "fwdti", "noddi") if opt.get("micro_" + m)]
     if models:
-        s.append({"module": "micro", "models": models})
+        s.append({"module": "micro", "models": models, "dki_repair": opt.get("dki_repair") is not False})
     if opt.get("csd") or opt.get("connectome") or opt.get("markov") or opt.get("cerebellum"):
         s.append({"module": "fod.msmt_csd"})
     if opt.get("gqi"):

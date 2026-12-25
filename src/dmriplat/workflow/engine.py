@@ -377,4 +377,9 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
             summary["timings_s"].setdefault(k, v)
         summary["preprocessing_from"] = prev_run.get("preprocessing_from") or prev_run.get("input")
     (out / "pipeline.json").write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
+    try:                       # the Methods text describes the results that are now in the folder
+        from ..methods import write_methods
+        write_methods(out)
+    except Exception as exc:  # noqa: BLE001
+        log(f"[WARNING] could not write METHODS.md: {exc}")
     return summary

@@ -116,7 +116,7 @@ def keep_earlier_models(report: dict, outputs: dict, path: Path, dwi: Path) -> N
 
 
 def run_micro(dwi, out_dir, *, bval=None, bvec=None, mask=None, models=ALL_MODELS, chunk: int = 20000,
-              log=print) -> dict:
+              dki_repair: bool = True, log=print) -> dict:
     dwi, out = Path(dwi), Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     t_all = time.time()
@@ -165,13 +165,29 @@ def run_micro(dwi, out_dir, *, bval=None, bvec=None, mask=None, models=ALL_MODEL
         log("── DKI")
         sel = b <= 3000
         res = {k: np.zeros(len(idx)) for k in ("MK", "AK", "RK", "MKT", "KFA")}
+        bad, repaired = np.zeros(len(idx), bool), np.zeros(len(idx), bool)
         for st in range(0, len(idx), chunk):
             sl = slice(st, st + chunk)
             fit = dki_m.fit_dki(flat[idx[sl]][:, sel], b[sel], g[sel])
+            if dki_repair:
+                fit, bad[sl], repaired[sl] = dki_m.repair_b0(flat[idx[sl]][:, sel], b[sel], g[sel], fit)
+            else:
+                bad[sl] = dki_m.implausible(fit)
             for k, v in fit.maps().items():
                 res[k][sl] = v
         for k, v in res.items():
             put(f"DKI_{k}", v)
+        fa, md = dfit.fa.ravel()[idx], dfit.md.ravel()[idx]
+        pct = lambda v, s: round(100 * float(v[s].mean()), 2) if s.any() else None  # noqa: E731
+        p["run"]["dki"]["repair"] = dict(
+            {"on": bool(dki_repair), "voxels": len(idx), "implausible": int(bad.sum()), "repaired": int(repaired.sum())},
+            **{f"{n}_{t}_percent": pct(v, s) for n, v in (("implausible", bad), ("repaired", repaired))
+               for t, s in (("brain", np.ones(len(idx), bool)), ("white_matter", fa > 0.4),
+                            ("low_FA_tissue", (fa < 0.2) & (md < 1.1e-3)))})
+        log(f"  implausible kurtosis (negative) in {bad.sum()} voxels ({100 * bad.mean():.1f}% of the brain); "
+            + (f"repaired: {repaired.sum()}" if dki_repair else "repair is off: values set to the nearest possible one"))
+        repaired_mask = np.zeros(mask.size, np.uint8)
+        repaired_mask[idx] = repaired
         timings["dki_s"] = round(time.time() - t, 1)
 
     if "fwdti" in p["run"]:
@@ -240,6 +256,10 @@ def run_micro(dwi, out_dir, *, bval=None, bvec=None, mask=None, models=ALL_MODEL
         path = out / f"{stem}_{name}.nii.gz"
         save_like(np.asarray(arr, np.float32), img, path)
         outputs[name] = str(path)
+    if "dki" in p["run"]:           # "mask" in the name: not taken for a measure by the tables
+        f = out / f"{stem}_DKI_repaired_mask.nii.gz"
+        save_like(repaired_mask.reshape(shape), img, f)
+        outputs["DKI_repaired_mask"] = str(f)
     wm = mask & (dfit.fa > 0.4)
     gm_like = mask & (dfit.fa < 0.2) & (dfit.md < 1.1e-3)
     summ = {name: {"WM_median": round(float(np.nanmedian(arr[wm])), 5) if wm.any() else None,
@@ -256,7 +276,7 @@ def run_micro(dwi, out_dir, *, bval=None, bvec=None, mask=None, models=ALL_MODEL
     outputs["report"] = str(out / f"{stem}_micro.json")
     cites = ["dti", "dti_wls"]
     if "dki" in p["run"]:
-        cites += ["dki", "dki_tabesh", "mkt", "kfa"]
+        cites += ["dki", "dki_tabesh", "mkt", "kfa"] + (["mk_curve"] if dki_repair else [])
     if "fwdti" in p["run"]:
         cites += ["fwdti"] + (["fwdti_multishell"] if p["run"]["fwdti"]["method"].startswith("multi") else [])
     if "noddi" in p["run"]:
@@ -275,6 +295,8 @@ def main(argv=None) -> int:
     ap.add_argument("--bvec")
     ap.add_argument("--mask", help="brain mask (default: computed)")
     ap.add_argument("--models", default=",".join(ALL_MODELS), help="comma list of " + ", ".join(ALL_MODELS))
+    ap.add_argument("--no-dki-repair", action="store_true",
+                    help="do not repair voxels with impossible (negative) kurtosis; they are clipped to 0 instead")
     ap.add_argument("--threads", type=int, default=None,
                    help="CPU cores to use (default: all; or set DMRIPLAT_THREADS)")
     ap.add_argument("--device", choices=["auto", "cpu", "mps", "cuda", "torch-cpu"], default=None,
@@ -285,7 +307,7 @@ def main(argv=None) -> int:
     accel.set_device(a.device)
     accel.set_threads(a.threads)
     try:
-        run_micro(a.dwi, a.out, bval=a.bval, bvec=a.bvec, mask=a.mask,
+        run_micro(a.dwi, a.out, bval=a.bval, bvec=a.bvec, mask=a.mask, dki_repair=not a.no_dki_repair,
                   models=tuple(m.strip().lower() for m in a.models.split(",") if m.strip()))
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)

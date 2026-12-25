@@ -341,6 +341,8 @@ def pipeline_args(s: dict, opt: dict, out: Path) -> list:
     micro = [m for m in ("dti", "dki", "fwdti", "noddi") if opt.get("micro_" + m)]
     if micro:
         a += ["--micro", ",".join(micro)]
+        if "dki" in micro and opt.get("dki_repair") is False:
+            a.append("--no-dki-repair")
     if opt.get("fix_gradients"):
         a.append("--fix-gradients")
     if opt.get("device") in ("cpu", "mps", "cuda", "torch-cpu"):

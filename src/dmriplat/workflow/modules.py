@@ -270,13 +270,15 @@ def m_tensor(ctx, max_b):
 
 @module("micro", "model", "microstructure maps", requires=("preprocessed", "mask"), stage="post",
         provides=("micro",),
-        params={"models": Param(["dti", "fwdti"], "models to fit", MICRO_MODELS, kind="list")})
-def m_micro(ctx, models):
+        params={"models": Param(["dti", "fwdti"], "models to fit", MICRO_MODELS, kind="list"),
+                "dki_repair": Param(True, "repair voxels with impossible (negative) kurtosis (after Zhang 2019)")})
+def m_micro(ctx, models, dki_repair):
     """DTI, DKI, free-water DTI and NODDI (models that need two shells are skipped with a reason)."""
     import nibabel as nib
     from ..micro_workflow import run_micro
     mask = np.asarray(nib.load(ctx.art["mask"]).dataobj) > 0
-    r = run_micro(ctx.art["preprocessed"], ctx.out / "MICRO", mask=mask, models=tuple(models), log=ctx.log)
+    r = run_micro(ctx.art["preprocessed"], ctx.out / "MICRO", mask=mask, models=tuple(models), dki_repair=dki_repair,
+                  log=ctx.log)
     ctx.steps["micro"] = {"dir": str(ctx.out / "MICRO"), **{k: str(v) for k, v in r["outputs"].items()}}
     return {"micro": str(ctx.out / "MICRO")}
 

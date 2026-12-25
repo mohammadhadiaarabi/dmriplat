@@ -932,6 +932,10 @@ def _micro_page(pdf, steps: dict, mask) -> None:
     fwm = rep["plan"]["run"].get("fwdti")
     if fwm:
         lines.append(f"free water: {fwm['method']}")
+    rp = (rep["plan"]["run"].get("dki") or {}).get("repair")
+    if rp:
+        lines.append(f"kurtosis: impossible (negative) in {rp['implausible_brain_percent']}% of the brain; "
+                     + (f"{rp['repaired']} of {rp['implausible']} voxels repaired" if rp["on"] else "not repaired (option off)"))
     for k, why in rep["plan"]["skipped"].items():
         lines.append(f"{k.upper()} skipped: {why}")
     for note in rep.get("notes", []):

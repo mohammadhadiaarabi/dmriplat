@@ -231,6 +231,16 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
         mic.append("Diffusional kurtosis imaging [@dki] was fitted by constrained weighted least squares "
                    f"[@dki_tabesh] to shells up to b = {_n(run['dki'].get('max_b', 3000), 0)} s/mm², giving mean, axial "
                    "and radial kurtosis, the mean kurtosis tensor [@mkt] and kurtosis fractional anisotropy [@kfa].")
+        rp = run["dki"].get("repair")
+        if rp and rp.get("on"):
+            mic.append(f"In {rp.get('implausible_brain_percent')}% of brain voxels the fit was physically implausible "
+                       "(negative mean kurtosis, or negative apparent kurtosis in more than 10% of directions). There the "
+                       "b = 0 signal was raised to half-way between the values giving zero and maximum mean kurtosis, "
+                       "after the MK-Curve method [@mk_curve], and the model was fitted again "
+                       f"({rp.get('repaired')} of {rp.get('implausible')} voxels repaired); other voxels were not changed.")
+        elif rp:
+            mic.append(f"Implausible (negative) kurtosis, in {rp.get('implausible_brain_percent')}% of brain voxels, "
+                       "was not repaired; apparent kurtosis was clipped to 0-3.")
     if "fwdti" in run:
         multi = str(run["fwdti"].get("method", "")).startswith("multi")
         mic.append("A free-water elimination model separated an isotropic free-water compartment (D = 3 µm²/ms) "

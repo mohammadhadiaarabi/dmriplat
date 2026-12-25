@@ -143,6 +143,15 @@ def t1_route(out_dir):
     return None
 
 
+def kurtosis_repair(out_dir):
+    """How the scan's kurtosis maps were made: "repaired", "not repaired", or None without them."""
+    for mj in sorted((Path(out_dir) / "MICRO").glob("*_micro.json")):
+        run = ((_json(mj).get("plan") or {}).get("run") or {})
+        if "dki" in run:
+            return "repaired" if ((run["dki"] or {}).get("repair") or {}).get("on") else "not repaired"
+    return None
+
+
 def scan_measures(out_dir, row: dict | None = None) -> dict:
     """{key: (family, label, value)} for one scan, from the files its pipeline wrote."""
     out = Path(out_dir)
@@ -696,20 +705,28 @@ def export_study(ws, dest=None, sample: str = "analysis", res: float = 2.0, maps
         log("── tables")
         written = export_tables(rows, meta_cols, dest, log)
     by = {x["scan"]: x for x in recs}
+    kurt = {r["scan"]: kurtosis_repair(r["out"]) for r in rows}
+    old = [k for k, v in kurt.items() if v == "not repaired"]
+    kurt_note = ""
+    if old and "repaired" in kurt.values():
+        kurt_note = ("kurtosis (DKI) maps were made in two ways: impossible values were not repaired in " + ", ".join(old)
+                     + ". Process these scans again before you compare kurtosis; the other measures are not affected")
+        log(f"  [WARNING] {kurt_note}")
     written["scans.csv"] = _write_csv(dest / "tables" / "scans.csv", [
         "scan", "participant", "session", "status", "decision", "has_t1", "maps_route", "maps_written",
-        "t1_template_correlation", "fa_group_correlation", "fa_t1_wm_correlation", "alignment_figure", "note"], (
+        "t1_template_correlation", "fa_group_correlation", "fa_t1_wm_correlation", "alignment_figure", "kurtosis_maps", "note"], (
         [r["scan"], r["participant"], r["session"], r.get("auto_status"), (r.get("decision") or {}).get("decision"),
          r.get("has_t1"), by.get(r["scan"], {}).get("route"), " ".join(by.get(r["scan"], {}).get("maps_written", [])),
          by.get(r["scan"], {}).get("t1_template_correlation"), by.get(r["scan"], {}).get("fa_group_correlation"),
          by.get(r["scan"], {}).get("fa_t1_wm_correlation"), by.get(r["scan"], {}).get("figure"),
+         kurt[r["scan"]],
          by.get(r["scan"], {}).get("maps_note", "" if do_maps else "maps not exported")] for r in rows))
     summary = {"dmriplat": _version(), "date": time.strftime("%Y-%m-%d %H:%M"), "sample": sample, "scans": len(rows),
                "space": SPACE, "resolution_mm": res, "maps": bool(do_maps),
                "scans_with_maps": sum(1 for x in recs if x["maps_written"]),
                "skipped_maps": {x["scan"]: x["maps_note"] for x in recs if not x["maps_written"] and x.get("maps_note")},
                "alignment_flags": {x["scan"]: x["maps_note"] for x in recs if x["maps_written"] and x.get("maps_note")},
-               "tables": written, "seconds": round(time.time() - t0, 1), "folder": str(dest)}
+               "kurtosis_note": kurt_note, "tables": written, "seconds": round(time.time() - t0, 1), "folder": str(dest)}
     (dest / "export.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     (dest / "README.txt").write_text(README.format(date=summary["date"], version=_version(), n=len(rows), sample=sample,
                                                    ws=ws.root, space=SPACE, res=res), encoding="utf-8")

@@ -33,7 +33,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
                  recon=(), track=0, tractseg=False, tractseg_models=None, autotrack=False,
                  autotrack_tracts=None, autotrack_models=None, autotrack_workers=None, connectome=False,
                  connectome_atlases=("schaefer-100-7", "schaefer-400-7"), connectome_streamlines=100000,
-                 connectome_atlas_dir=None, report_formats=("html",), micro=(), tractometry=False, markov=False, markov_connectome=(), cerebellum=False, regions=False, cerebellum_atlases=None, cerebellum_tracts=100000, cortex_source="volume", freesurfer_dir=None,
+                 connectome_atlas_dir=None, report_formats=("html",), micro=(), dki_repair=True, tractometry=False, markov=False, markov_connectome=(), cerebellum=False, regions=False, cerebellum_atlases=None, cerebellum_tracts=100000, cortex_source="volume", freesurfer_dir=None,
                  log=print) -> dict:
     from .cli_preproc import biascorrect_main, degibbs_main, denoise_main
     from .eddy_workflow import run_eddy
@@ -231,7 +231,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
     if micro:
         from .micro_workflow import run_micro
         r = timed("microstructure (" + ", ".join(micro) + ")",
-                  lambda: run_micro(final_dwi, out / "MICRO", mask=brain, models=tuple(micro), log=log))
+                  lambda: run_micro(final_dwi, out / "MICRO", mask=brain, models=tuple(micro), dki_repair=dki_repair, log=log))
         steps["micro"] = {"dir": str(out / "MICRO"), **r["outputs"]}
     peaks_files = {}
     if "csd" in recon:
@@ -438,6 +438,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--eddy-iterations", type=int, default=5)
     p.add_argument("--micro", default="", help="microstructure maps: any of dti,dki,fwdti,noddi (or 'all'); "
                                                "models the acquisition cannot support are skipped with a reason")
+    p.add_argument("--no-dki-repair", action="store_true",
+                   help="with --micro dki: do not repair voxels with impossible (negative) kurtosis (clip them to 0)")
     p.add_argument("--recon", default="", help="fibre orientation models after preprocessing: csd, gqi or csd,gqi")
     p.add_argument("--track", type=int, default=0, metavar="N",
                    help="deterministic tractography with N streamlines on each --recon model's peaks")
@@ -513,6 +515,7 @@ def main(argv=None) -> int:
                          fix_gradients=a.fix_gradients,
                          micro=(("dti", "dki", "fwdti", "noddi") if a.micro.strip() == "all"
                                 else tuple(x.strip() for x in a.micro.split(",") if x.strip())),
+                         dki_repair=not a.no_dki_repair,
                          recon=tuple(x for x in a.recon.split(",") if x), track=a.track, tractseg=a.tractseg, tractometry=a.tractometry, cerebellum=a.cerebellum, regions=a.regions, cerebellum_atlases=tuple(x for x in a.cerebellum_atlases.split(',') if x) or None, cerebellum_tracts=a.cerebellum_tracts, markov=a.markov, markov_connectome=tuple(x for x in a.markov_connectome.split(',') if x), slice_intensity=a.slice_intensity, cortex_source=a.cortex_source, freesurfer_dir=a.freesurfer_dir,
                          tractseg_models=Path(a.tractseg_models) if a.tractseg_models else None,
                          autotrack=a.autotrack, autotrack_tracts=a.autotrack_tracts, autotrack_workers=a.autotrack_workers,

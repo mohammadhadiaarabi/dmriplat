@@ -188,6 +188,8 @@ STEPS = {
             "head.",
     "micro_dti": "Diffusion tensor imaging (DTI): one ellipsoid per voxel; gives FA, MD, AD and RD. Works on any data with "
                  "≥ 6 directions.",
+    "dki_repair": "Noise, ringing or motion can make kurtosis negative, which is not possible in tissue. These voxels are "
+                  "corrected and fitted again (after Zhang 2019); all others stay as they are. Off: they are set to 0.",
     "micro_dki": "Diffusion kurtosis imaging (DKI): adds how non-Gaussian diffusion is; needs ≥ 2 shells up to b ≈ 2000–3000.",
     "micro_fwdti": "Free-water DTI: splits each voxel into free water and tissue, so tissue FA/MD are not inflated by CSF.",
     "micro_noddi": "NODDI: a three-compartment model giving neurite density, orientation dispersion and free water; needs "

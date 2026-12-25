@@ -650,6 +650,7 @@ function showExport(st) {
     if (s.maps && s.scans_with_maps) h += `<p style="font-size:12px;margin:4px 0">Look at the alignment figure of every scan in <code>${esc(f)}/figures</code>
       (top: T1 on the template's white matter; bottom: FA on the scan's own T1 white matter).</p>`;
     if (fl.length) h += `<p class="warn" style="font-size:12px">Check: ${fl.map(([k, v]) => `<b>${esc(k)}</b>: ${esc(v)}`).join('<br>')}</p>`;
+    if (s.kurtosis_note) h += `<p class="warn" style="font-size:12px">Check: ${esc(s.kurtosis_note)}</p>`;
   } else if (st.running) h += '<p class="muted">exporting…</p>';
   else if (st.ok === false) h += '<p class="bad">The export failed: see the last lines below.</p>';
   if (st.log?.length) h += `<details ${st.running || st.ok === false ? 'open' : ''}><summary class="muted" style="font-size:12px">log</summary><div id="xLog">${esc(st.log.join('\n'))}</div></details>`;
@@ -744,7 +745,7 @@ const OPTS = [
   ['Preprocessing', [['skip_preproc', 'Skip preprocessing: analyse the preprocessed data already in this workspace', false], ['denoise', 'MP-PCA denoising', true], ['degibbs_auto', 'Gibbs ringing removal (auto: off if partial Fourier)', true],
     ['bias', 'Bias-field correction (N4)', true], ['fix_gradients', 'Fix gradient table if a flip/swap is detected', false],
     ['use_gpu', 'Use the GPU when available (Apple Metal / NVIDIA)', true]]],
-  ['Microstructure', [['micro_dti', 'DTI (FA, MD, AD, RD)', true], ['micro_dki', 'DKI — kurtosis (multi-shell)', true],
+  ['Microstructure', [['micro_dti', 'DTI (FA, MD, AD, RD)', true], ['micro_dki', 'DKI — kurtosis (multi-shell)', true], ['dki_repair', 'Repair impossible kurtosis values (use the same choice for every scan)', true],
     ['micro_fwdti', 'Free-water DTI (single-shell: experimental)', true], ['micro_noddi', 'NODDI (multi-shell)', true],
     ['regions', 'Averages in 32 brain regions, no T1 needed (SynthSeg on the b0 image; install it in the Models tab; about 4 GB of free memory)', false]]],
   ['Fibre orientations', [['csd', 'Multi-tissue CSD (2 tissues for single-shell data)', true], ['gqi', 'GQI (QA)', true]]],
@@ -949,7 +950,7 @@ async function renderRun() {
       device: c('use_gpu') ? 'auto' : 'cpu',
       csd: c('csd') || c('connectome') || c('markov') || c('cerebellum'), gqi: c('gqi'), track: c('track_on') ? +$('#o_track').value : 0, tractseg: c('tractseg'),
       autotrack: c('autotrack'), tractometry: c('tractometry'), markov: c('markov'), markov_connectome: c('markov_connectome'), autotrack_tracts: $('#o_att').value, connectome: c('connectome'), surface_cortex: c('surface_cortex'), t1_guided: c('t1_guided'), cerebellum: c('cerebellum'), regions: c('regions'),
-      micro_dti: c('micro_dti'), micro_dki: c('micro_dki'), micro_fwdti: c('micro_fwdti'), micro_noddi: c('micro_noddi'),
+      micro_dti: c('micro_dti'), micro_dki: c('micro_dki'), dki_repair: c('dki_repair'), micro_fwdti: c('micro_fwdti'), micro_noddi: c('micro_noddi'),
       connectome_atlases: $('#o_atl').value, connectome_streamlines: +$('#o_cstr').value, ec_model: $('#o_ec').value, eddy_iterations: +$('#o_eit').value};
     }
     const r = await post('/api/jobs', {subjects: ids, options});

@@ -86,6 +86,9 @@ CITATIONS = {
            "Reson Med. 2005;53:1432-1440. doi:10.1002/mrm.20508",
     "dki_tabesh": "Tabesh A, Jensen JH, Ardekani BA, Helpern JA. Estimation of tensors and tensor-derived "
                   "measures in diffusional kurtosis imaging. Magn Reson Med. 2011;65:823-836. doi:10.1002/mrm.22655",
+    "mk_curve": "Zhang F, Ning L, O'Donnell LJ, Pasternak O. MK-curve - Characterizing the relation between mean "
+                "kurtosis and alterations in the diffusion MRI signal. NeuroImage. 2019;196:68-80. "
+                "doi:10.1016/j.neuroimage.2019.04.015",
     "mkt": "Hansen B, Lund TE, Sangill R, Jespersen SN. Experimentally and computationally fast method for "
            "estimation of a mean kurtosis. Magn Reson Med. 2013;69:1754-1760. doi:10.1002/mrm.24743",
     "kfa": "Glenn GR, Helpern JA, Tabesh A, Jensen JH. Quantitative assessment of diffusional kurtosis "

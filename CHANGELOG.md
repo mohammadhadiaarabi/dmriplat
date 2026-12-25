@@ -2,6 +2,17 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.36.0
+
+Repair of impossible kurtosis values, and the tutorial for the new alignment.
+
+- **Kurtosis (DKI): impossible voxels are now repaired.** In some voxels noise, ringing or motion makes the b = 0 signal too low, and kurtosis comes out negative, which is not possible in tissue. dmriplat used to set it to 0, which left dark holes in the maps. Now the b = 0 signal of these voxels is corrected after the MK-Curve method (Zhang et al., NeuroImage 2019) and they are fitted again. Written from the paper, not from the authors' program, and not compared with it.
+- Only impossible voxels change (negative mean kurtosis, or negative kurtosis in more than 10 % of directions). The published rule would also change healthy voxels: 14.5 % of them on ds001226 CON01. On CON01 and CON03, 4.2 and 3.2 % of white matter and 15.9 and 7.3 % of deep grey matter were impossible; 92–98 % of these voxels could be repaired. Nothing is smoothed.
+- **Averages change**, most in deep grey matter (mean kurtosis +8 % in CON01, +4 % in CON03; white matter about +2 %). **Do not mix kurtosis maps made before and after 0.36.0: process all scans again** (“Already preprocessed here” is enough). Other measures do not change. Export warns when a study mixes both, and `scans.csv` has a new column `kurtosis_maps`.
+- On by default. To turn it off: “Repair impossible kurtosis values” in Run, `--no-dki-repair`, or `dki_repair = false` in a workflow. The QA report and the Methods text say how many voxels were impossible and repaired; `MICRO/*_DKI_repaired_mask.nii.gz` shows where.
+- `METHODS.md` is now also written again after an analysis is added to a preprocessed scan. The file in the scan's folder kept the text of the first run; the text shown in the app was right.
+- Tutorial: the network, brain-region and export steps were done again with the alignment of 0.35; new parts on checking the alignment and on brain regions without a T1.
+
 ## 0.35.0
 
 Better alignment to the MNI template, and brain regions without a T1.
