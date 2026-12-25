@@ -70,11 +70,11 @@ anything else on your computer.
 1. Download the file ending in **`-macOS.zip`** and unzip it (double-click).
 2. **Right-click** **Install dmriplat.command** and choose **Open** (a normal double-click is
    refused because the file is not from the App Store). It takes about 10 minutes.
-3. You need Python 3.10–3.13 installed (from python.org, Anaconda/Miniconda or Homebrew). The
+3. You need Python 3.11–3.13 installed (from python.org, Anaconda/Miniconda or Homebrew). The
    installer tells you if it cannot find one.
 4. Open **dmriplat** from your **Applications** folder (`~/Applications`).
 
-### Linux (or any computer with Python ≥ 3.10)
+### Linux (or any computer with Python ≥ 3.11)
 
 ```bash
 python -m pip install "dmriplat[tractseg,fastreg] @ git+https://github.com/mohammadhadiaarabi/dmriplat"
@@ -288,6 +288,12 @@ kept, so you can add another analysis without repeating it. Here we add the brai
 
 When it is done, open **Connectome** and go back to [section 7.3](#73-connectome-the-brain-network).
 Your earlier maps, tracts and quality checks are still there.
+
+**No T1? You can still compare brain regions.** Install **synthseg** once in the **Models** tab
+(53 MB). In step 2, tick **Compare brain regions (no T1 needed)**. dmriplat finds 32 regions, such as
+the thalamus and the hippocampus, on the diffusion scan itself and averages FA, MD and the other maps
+in each one. The table is in the QA report under *Brain regions*. Use these averages, but not the
+region volumes: volumes from a diffusion scan are not exact.
 
 > **My data was already preprocessed elsewhere** is a different box: use it for data that were
 > cleaned with other software before you got them, for example from the Human Connectome Project.

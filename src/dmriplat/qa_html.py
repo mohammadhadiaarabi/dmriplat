@@ -28,7 +28,7 @@ import numpy as np
 
 SECTIONS = [("quality", "Data quality"), ("models", "Models"), ("tracts", "Tracts & bundles"),
             ("connectome", "Anatomy & connectome"), ("cerebellum", "Cerebellum")]
-_PAGE_SECTION = [("Structural connectome", "connectome"), ("Cerebell", "cerebellum"), ("Markov connectome", "connectome"), ("T1:", "connectome"),
+_PAGE_SECTION = [("Structural connectome", "connectome"), ("Cerebell", "cerebellum"), ("Brain regions", "connectome"), ("Markov connectome", "connectome"), ("T1:", "connectome"),
                  ("connectome", "connectome"), ("Microstructure", "models"), ("CSD", "models"),
                  ("q-sampling", "models"), ("tractograph", "tracts"), ("TractSeg", "tracts"), ("profiles", "tracts"),
                  ("Markov", "tracts"), ("bundle tracking", "tracts"), ("Gradient", "quality"), ("Noise", "quality"),
@@ -287,6 +287,15 @@ def _tables(ctx):
         add("cerebellum", "Cerebellar tracts", Path(cb["dir"]) / "cerebellar_bundles.tsv",
             "Streamlines per atlas bundle; a flag marks bundles to check (under 20 streamlines or under a fifth of the "
             "other side).")
+    rg = steps.get("regions") or {}
+    if rg.get("dir"):
+        rows = _tsv(Path(rg["dir"]) / "regions.tsv")
+        if len(rows) > 1:
+            keep = [i for i, c in enumerate(rows[0]) if c == "region" or c.startswith("mean_")]
+            tabs.append({"section": "connectome", "title": "Brain regions: average of each map (SynthSeg on the b0 image)",
+                         "columns": [rows[0][i].replace("mean_", "") for i in keep],
+                         "rows": [[_num(r[i]) if r[i] != "" else "" for i in keep] for r in rows[1:]],
+                         "note": "Use these averages, not region volumes: volumes from a b0 image are biased. Research use only."})
     mk = steps.get("markov") or {}
     for kind in mk.get("sources", []):
         add("tracts", f"Markov bundles ({kind})", Path(mk["dir"]) / kind / "bundles.tsv",

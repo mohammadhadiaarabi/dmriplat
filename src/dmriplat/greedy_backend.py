@@ -3,8 +3,8 @@
 dmriplat's own registration (``register.py``) is pure NumPy/SciPy and single-threaded; on a
 T1 it is the slowest part of the anatomical stage. When the ``picsl_greedy`` package is
 installed (``pip install picsl_greedy``: prebuilt wheels for macOS Apple Silicon and Intel,
-Linux and Windows), the affine T1 → MNI step and the rigid T1 → DWI step use Greedy instead.
-The nonlinear (demons) step and everything after it are unchanged.
+Linux and Windows), the rigid T1 → DWI step uses Greedy too. The alignment to the MNI template is
+FastWarp's (``nonlinear.py``); Greedy only gives it another start when its own start fails.
 
 On AOMIC-PIOP2 sub-0001 (2 cores): T1 → template 12-dof affine at 2 mm 3 s instead of ≈ 150 s
 (correlation with the template 0.628 vs 0.630), T1 → DWI rigid 6 s instead of ≈ 30 s

@@ -10,7 +10,7 @@ recognition tolerance 22, 26, 30 mm; track-to-voxel ratio 2; early stop on low y
 randomised tracking parameters).
 
 For each requested bundle:
-1. The subject is registered to the atlas's QA template (affine, then demons), and the
+1. The subject is registered to the atlas's QA template (FastWarp: affine, then SyN), and the
    atlas bundle's streamlines are mapped into subject space.
 2. Seeds are drawn in the voxels the mapped atlas bundle passes through (dilated by one
    voxel). Tracking (dmriplat.tracking, Yeh 2013 scheme, on GQI or CSD peaks) runs in
@@ -424,80 +424,79 @@ def _bundle(t):
 
 
 # ----------------------------------------------------------------------------- workflow
+POOR_START = 0.3      # correlation in the brain after the linear step: 0.48–0.54 when right, < 0.2 when lost (whole heads)
 SCALE_STARTS = (0.74, 0.82, 0.90, 1.0)  # isotropic template → subject sizes tried (det 0.4–1.0)
 
 
-def subject_to_template(qa: np.ndarray, qa_affine: np.ndarray, template: np.ndarray, template_affine: np.ndarray,
-                        spacing: float = 2.0, log=lambda m: None, staged: bool = False, init_matrix=None):
-    """Affine (12 dof, NMI) + demons: template world → subject world.
-
-    ``staged``: rigid → 9 dof → 12 dof, each starting from the previous, with samples outside
-    the subject's field of view ignored (robust to cropped T1 fields of view). ``init_matrix``:
-    an affine from an earlier pass (template world → subject world); with Greedy, the refined
-    result is kept only if it matches the template better than this start."""
-    from .nonlinear import register_nonlinear
-    from .register import DEFAULT_LEVELS, nmi, register
-    zoom = np.abs(np.diag(template_affine)[:3]) / spacing
-    tpl = ndimage.zoom(np.asarray(template, float), zoom, order=1)
-    taff = template_affine.copy()
-    taff[:3, :3] = template_affine[:3, :3] / zoom
-    taff[:3, 3] = template_affine[:3, 3] + template_affine[:3, :3] @ ((1 / zoom - 1) / 2)
-    tmask = tpl > np.percentile(tpl[tpl > 0], 5) if (tpl > 0).any() else tpl > 0
+def _own_affine(tpl, taff, img, affine, tmask, log=lambda m: None) -> np.ndarray:
+    """A starting affine from Greedy or dmriplat's own code, for the rare image on which
+    FastWarp's start from the centres of mass ends somewhere implausible (cropped heads)."""
     from . import greedy_backend as gb
-    reg, backend = None, "native"
-
-    def aff_cc(M):
-        co = (np.linalg.inv(qa_affine) @ M @ taff @ np.vstack([np.indices(tpl.shape).reshape(3, -1), np.ones(tpl.size)]))[:3]
-        lin = ndimage.map_coordinates(np.asarray(qa, float), co, order=1).reshape(tpl.shape)
-        return float(np.corrcoef(lin[tmask], tpl[tmask])[0, 1])
-    if staged and gb.available():               # validated on T1 → MNI; the QA → QA-template path keeps its own code
+    from .nonlinear import plausible
+    from .register import DEFAULT_LEVELS, nmi, register
+    if gb.available():
         try:
-            t_g = time.time()
-            M = gb.linear(tpl, taff, qa, qa_affine, dof=12, metric="NMI", init=init_matrix,
-                          iterations="100x50x10" if init_matrix is None else "50x20")
-            if init_matrix is not None and aff_cc(np.asarray(init_matrix)) >= aff_cc(M):
-                M = np.asarray(init_matrix)          # the earlier pass fits at least as well
-            if gb.plausible(M):
-                from types import SimpleNamespace
-                reg, backend = SimpleNamespace(matrix=M), "greedy"
-                log(f"  affine registration to the template (12 dof, NMI, Greedy): {time.time() - t_g:.1f} s")
-            else:
-                log("  Greedy's affine result was implausible; using dmriplat's own registration")
-        except Exception as exc:  # fall back to the built-in registration
-            log(f"  Greedy unavailable ({exc}); using dmriplat's own registration")
-    if reg is not None:
-        pass
-    elif staged:
-        log("  affine registration to the template (rigid, scale search, 9 → 12 dof, NMI)")
-        kw = dict(fixed_mask=tmask, metric=nmi, ignore_outside=True)
-        rig = register(tpl, taff, qa, qa_affine, dof=6, levels=DEFAULT_LEVELS[:1], **kw)
-        # Powell started at the template's own size can stall at scale ≈ 1 (seen for every T1
-        # tested at the coarse level; ds001226 PAT01 never left it: brain mask on the scalp),
-        # so the coarse 9-dof fit is started from several sizes and the best kept.
-        starts = []
-        for s in SCALE_STARTS:
-            r = register(tpl, taff, qa, qa_affine, dof=9, init=np.r_[rig.params, [100 * np.log(s)] * 3],
-                         levels=DEFAULT_LEVELS[:1], **kw)
-            starts.append((r.history[-1]["similarity"], s, r))
-        best = max(starts, key=lambda t: t[0])
-        log("  scale search: " + ", ".join(f"start {s:.2f} → NMI {v:.4f}" for v, s, _ in starts))
-        reg = register(tpl, taff, qa, qa_affine, dof=9, init=best[2].params, levels=DEFAULT_LEVELS[1:], **kw)
-        reg = register(tpl, taff, qa, qa_affine, dof=12, init=reg.params, levels=DEFAULT_LEVELS[1:], **kw)
-    else:
-        log("  affine registration to the QA template (12 dof, NMI)")
-        reg = register(tpl, taff, qa, qa_affine, dof=12, fixed_mask=tmask, metric=nmi)
-    log("  nonlinear registration (demons)")
-    warp = register_nonlinear(tpl, taff, qa, qa_affine, reg.matrix, fixed_mask=tmask, log=log)
-    sub_on_tpl = warp.warp_image(qa, qa_affine)
-    cc = float(np.corrcoef(sub_on_tpl[tmask], tpl[tmask])[0, 1])
-    lin = ndimage.map_coordinates(np.asarray(qa, float), (np.linalg.inv(qa_affine) @ reg.matrix @ taff @ np.vstack(
-        [np.indices(tpl.shape).reshape(3, -1), np.ones(tpl.size)]))[:3], order=1).reshape(tpl.shape)
-    cc_aff = float(np.corrcoef(lin[tmask], tpl[tmask])[0, 1])
-    q = {"affine_correlation": round(cc_aff, 3), "nonlinear_correlation": round(cc, 3),
-         "affine_scale_det": round(float(abs(np.linalg.det(reg.matrix[:3, :3]))), 3)}
-    q["affine_backend"] = backend
-    if staged and backend == "native":
-        q["scale_search"] = {f"{s:.2f}": round(v, 4) for v, s, _ in starts}
+            M = gb.linear(tpl, taff, img, affine, dof=12, metric="NMI")
+            if plausible(M):
+                return M
+        except Exception as exc:
+            log(f"  Greedy unavailable ({exc}); using dmriplat's own affine registration")
+    kw = dict(fixed_mask=tmask, metric=nmi, ignore_outside=True)
+    rig = register(tpl, taff, img, affine, dof=6, levels=DEFAULT_LEVELS[:1], **kw)
+    # Started at the template's own size the search can stall at scale ≈ 1 (ds001226 PAT01), so
+    # the coarse 9-dof fit is started from several sizes and the best kept.
+    fits = [register(tpl, taff, img, affine, dof=9, init=np.r_[rig.params, [100 * np.log(k)] * 3],
+                     levels=DEFAULT_LEVELS[:1], **kw) for k in SCALE_STARTS]
+    best = max(fits, key=lambda r: r.history[-1]["similarity"])
+    reg = register(tpl, taff, img, affine, dof=9, init=best.params, levels=DEFAULT_LEVELS[1:], **kw)
+    return register(tpl, taff, img, affine, dof=12, init=reg.params, levels=DEFAULT_LEVELS[1:], **kw).matrix
+
+
+def subject_to_template(qa: np.ndarray, qa_affine: np.ndarray, template: np.ndarray, template_affine: np.ndarray,
+                        spacing: float = 2.0, log=lambda m: None, brain=None, init=None):
+    """FastWarp: template world → subject world (rigid, affine, SyN on a ``spacing`` mm grid).
+
+    ``brain``: the template's brain mask on the template's grid; the match is judged there when
+    the images still show the head and neck (FastWarp's own ``linear_check_mask`` is not used:
+    on ds001226 CON01–03 it moved a good start 4–5 cm away). ``init``: an affine (template →
+    subject) to start from instead of the centres of mass. Returns the warp and its quality: the correlation with the
+    template after the affine step alone and after SyN, and the share of folded voxels."""
+    from .nonlinear import plausible, register_nonlinear
+
+    def down(img, order=1):
+        zoom = np.abs(np.diag(template_affine)[:3]) / spacing
+        a = template_affine.copy()
+        a[:3, :3] = template_affine[:3, :3] / zoom
+        a[:3, 3] = template_affine[:3, 3] + template_affine[:3, :3] @ ((1 / zoom - 1) / 2)
+        img = np.asarray(img, np.float32)
+        if (zoom < 0.75).any():                          # no aliasing when the grid gets coarser
+            img = ndimage.gaussian_filter(img, 0.4 / np.maximum(zoom, 1e-6) * (zoom < 0.75))
+        return ndimage.zoom(img, zoom, order=order), a
+    tpl, taff = down(template)
+    tmask = tpl > np.percentile(tpl[tpl > 0], 5) if (tpl > 0).any() else tpl > 0
+    where = down(np.asarray(brain) > 0)[0] > 0.5 if brain is not None else tmask
+    log("  registration to the template with FastWarp (rigid, affine, SyN)")
+    kw = dict(spacing=spacing, log=log)
+    warp, info = register_nonlinear(tpl, taff, qa, qa_affine, init=init, **kw)
+
+    def quality(w):
+        cc = {}
+        for k, lin in (("affine_correlation", True), ("nonlinear_correlation", False)):
+            v = w.sample(qa, qa_affine, tpl.shape, taff, linear_only=lin)[where]
+            cc[k] = round(float(np.corrcoef(v, tpl[where])[0, 1]), 3) if v.std() > 0 else 0.0
+        return cc
+    q = quality(warp)
+    if not plausible(warp.affine_T) or (init is None and q["affine_correlation"] < POOR_START):
+        log(f"  [NOTE] the linear step fits poorly (correlation {q['affine_correlation']:.2f}, volume change "
+            f"{np.linalg.det(warp.affine_T[:3, :3]):.2f}): trying again from another starting position")
+        w2, i2 = register_nonlinear(tpl, taff, qa, qa_affine, init=_own_affine(tpl, taff, qa, qa_affine, tmask, log), **kw)
+        q2 = quality(w2)
+        if plausible(w2.affine_T) >= plausible(warp.affine_T) and q2["nonlinear_correlation"] > q["nonlinear_correlation"]:
+            warp, info, q = w2, {**i2, "start": "second attempt"}, q2
+    q.update(info, affine_scale_det=round(float(abs(np.linalg.det(warp.affine_T[:3, :3]))), 3),
+             folded_share=round(warp.folded(), 5))
+    log(f"  match with the template (correlation): {q['affine_correlation']:.3f} after the linear step, "
+        f"{q['nonlinear_correlation']:.3f} after SyN")
     return warp, q
 
 
@@ -574,7 +573,7 @@ def run_autotrack(peaks_path, qa_path, out_dir, *, atlas_path, template_path, tr
     from dataclasses import asdict
     from .tracking import load_streamlines
     prm = params or AutoTrackParams()
-    key = {"peaks": str(Path(peaks_path).resolve()), "peaks_mtime": Path(peaks_path).stat().st_mtime,
+    key = {"registration": "FastWarp", "peaks": str(Path(peaks_path).resolve()), "peaks_mtime": Path(peaks_path).stat().st_mtime,
            "atlas": str(atlas_path), "params": json.loads(json.dumps(asdict(prm))), "maps": sorted(loaded)}
     prog_path = out / "autotrack_progress.json"
     skip = {}

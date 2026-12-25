@@ -28,7 +28,8 @@ implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUD
 | **Preprocessing** | Gradient-orientation check, MP-PCA denoising, Gibbs removal, susceptibility distortion correction (reverse phase-encoding, field map, or T1 + Synb0), eddy-current and motion correction with slice-dropout replacement, bias correction, signal drift |
 | **Models** | DTI, DKI, free-water DTI, NODDI, multi-shell multi-tissue CSD, GQI |
 | **Tracts** | Deterministic and probabilistic tracking, TractSeg 72 bundles, AutoTrack-style bundles, Markov-chain tractography, tract profiles |
-| **Anatomy & connectomes** | T1 tissue segmentation and the subject's own parcellation (BrainChop), Schaefer / Tian / SUIT and more atlases, ACT + SIFT2 connectomes, graph measures |
+| **Anatomy & connectomes** | Alignment to MNI with FastWarp (SyN), T1 tissue segmentation and the subject's own parcellation (BrainChop), Schaefer / Tian / SUIT and more atlases, ACT + SIFT2 connectomes, graph measures |
+| **Regions without a T1** | Averages in 32 brain regions found on the b0 image (SynthSeg, optional) |
 | **Cerebellum** | Lobules, functional atlases, 19 cerebellar tracts, cerebello-cerebral connectomes |
 | **QA** | One self-contained interactive HTML report per subject: every check, a linked 3-plane viewer, motion, profiles and connectome charts |
 
@@ -38,7 +39,7 @@ implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUD
 
 1. Download `dmriplat-<version>-macOS.zip` from the [latest release](https://github.com/mohammadhadiaarabi/dmriplat/releases/latest) and unzip it.
 2. Right-click **Install dmriplat.command** → **Open**. It takes about 10 minutes and needs no
-   administrator password. You need Python 3.10–3.13 (python.org, Anaconda/Miniconda or Homebrew).
+   administrator password. You need Python 3.11–3.13 (python.org, Anaconda/Miniconda or Homebrew).
 3. Open **dmriplat** from `~/Applications`. The app runs in your browser, only on your computer.
 
 ### Windows 10 and 11 (64-bit)
@@ -55,7 +56,7 @@ To upgrade, run the newer installer: it closes a running dmriplat first (it wait
 is running). To remove it: Settings → Apps → dmriplat → Uninstall; your workspace
 (`dmriplat_workspace`) and downloaded models (`.dmriplat`) in your user folder are kept.
 
-### Linux, or any Python ≥ 3.10
+### Linux, or any Python ≥ 3.11
 
 ```bash
 python -m pip install "dmriplat[tractseg,fastreg] @ git+https://github.com/mohammadhadiaarabi/dmriplat"

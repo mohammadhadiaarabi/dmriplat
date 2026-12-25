@@ -2,6 +2,19 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.35.0
+
+Better alignment to the MNI template, and brain regions without a T1.
+
+- **Alignment to MNI is now made by [FastWarp](https://github.com/WyssCenter/fastwarp)** (Wyss Center, Apache-2.0: rigid, affine and SyN, the methods of ANTs). dmriplat's own nonlinear method (demons) is removed. It was weaker than it should have been: on ds001226 CON01 and CON03, brain structures overlapped the template by 0.79 and 0.77 (Dice), now 0.88 and 0.87; in CON03 the old method was no better than a simple linear alignment.
+- This changes the atlas regions placed through the template (Schaefer, Tian, SUIT…), the connectomes that use them, tissue maps from the T1, the cerebellum module, AutoTrack and the maps in MNI space. **Do not mix scans processed before and after 0.35.0 in one analysis of these results: process all scans again.** FA, MD and the other maps in the scan's own space, and TractSeg tracts, are not affected. A scan processed again with “Already preprocessed here” gets the new alignment (old results are not reused), and Export marks scans that still have the old one.
+- FastWarp uses the graphics card when there is a usable one. Without one it takes about 5 minutes per scan on 2 cores (the old method took about 2).
+- Cerebellum module: the cerebellum is aligned from the whole-brain result, with the same structures cut out on both sides. Overlap with the template's cerebellum: 0.93 in CON01 and CON03 (0.89 and 0.88 before). The reported overlap also counted the template's brain stem, so it was too low and could say wrongly that part of the cerebellum was outside the field of view; corrected.
+- New check: the QA report says how well the brain matches the template, and warns when the alignment is poor or no better than a linear one.
+- **Brain regions without a T1** (optional): SynthSeg finds 32 regions on the b0 image and dmriplat averages every map in them. Install it in the Models tab (53 MB); tick “Averages in 32 brain regions” in Run, choose “Compare brain regions” in Guided mode, or `dmri-regions` for a finished scan. The averages are in the QA report and in the exported tables. Good for averages, not for volumes; for research, not for clinical use (FreeSurfer licence).
+- dmriplat now needs Python 3.11 or newer (the Windows installer brings its own Python; the macOS installer makes a new environment when needed).
+- METHODS.md described the T1 alignment wrongly (it named a Greedy-style deformable step); it now says what was run.
+
 ## 0.34.1
 
 - Jobs tab: **Clear finished** empties the list, and × removes one job. Only the history and its logs go; results, and queued or running jobs, stay.

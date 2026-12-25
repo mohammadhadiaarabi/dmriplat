@@ -7,7 +7,7 @@ INSTALL (about 10 minutes, needs internet; no administrator password)
     System Settings → Privacy & Security → "Open Anyway". Or in Terminal: bash "Install dmriplat.command")
  2. A Terminal window shows 6 steps. At the end the GUI opens in your browser.
 
-You need Python 3.10–3.13 (Anaconda/Miniconda, python.org or Homebrew — the installer finds it).
+You need Python 3.11–3.13 (Anaconda/Miniconda, python.org or Homebrew — the installer finds it).
 If none is found it opens python.org; install it and run the installer again.
 If you already have the TractSeg weights (best_weights_ep220.npz), put them next to the installer or
 in Downloads and they are used instead of being downloaded again.

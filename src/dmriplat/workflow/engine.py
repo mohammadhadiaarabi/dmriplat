@@ -121,10 +121,7 @@ def schema() -> list:
 # ----------------------------------------------------------------------------- workflow files
 def load_workflow(path_or_text) -> dict:
     """TOML or JSON file (or text) → {"name", "description", "steps": [{"module", "params"}]}."""
-    try:
-        import tomllib
-    except ModuleNotFoundError:   # Python 3.10
-        import tomli as tomllib
+    import tomllib
     p = Path(str(path_or_text))
     text = p.read_text(encoding="utf-8") if (len(str(path_or_text)) < 4096 and p.exists()) else str(path_or_text)
     try:
@@ -223,6 +220,10 @@ class Context:
 
 
 _HASHES: dict = {}
+
+
+# Steps whose method changed: a result made before the change is computed again, not reused.
+REVISIONS = {k: "0.35.0: FastWarp alignment to the template" for k in ("connectome.act", "cerebellum", "bundles.autotrack")}
 
 
 def _fingerprint(v) -> str:
@@ -333,7 +334,7 @@ def run_workflow(wf: dict, inputs: dict, out_dir, *, settings: dict | None = Non
 
     for m, params in steps:
         ins = {r: ctx.art.get(r) for req in m.requires + m.optional for r in req.split("|") if ctx.has(r)}
-        key = hashlib.sha256(json.dumps([m.name, params, {k: _fingerprint(v) for k, v in sorted(ins.items())},
+        key = hashlib.sha256(json.dumps([m.name, params, *([REVISIONS[m.name]] if m.name in REVISIONS else []), {k: _fingerprint(v) for k, v in sorted(ins.items())},
                                          sorted(ctx.settings.items())], default=str).encode()).hexdigest()[:16]
         prev = old.get(key)
         if m.cache and prev and all(not isinstance(v, str) or not v.startswith("/") or Path(v).exists()

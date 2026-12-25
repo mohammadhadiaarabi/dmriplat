@@ -176,3 +176,11 @@ def test_flag_low():
     recs = [{"scan": f"s{i}", "fa_t1_wm_correlation": v} for i, v in enumerate([0.63, 0.64, 0.62, 0.65, 0.63, 0.41])]
     _flag_low(recs, "fa_t1_wm_correlation", "fits less well", lambda m: None)
     assert [r["scan"] for r in recs if r.get("maps_note")] == ["s5"]
+
+
+def test_scans_aligned_with_the_old_method_are_flagged(ws):
+    for sid, q in (("sub-01_ses-a", {"nonlinear_correlation": 0.7}), ("sub-02_ses-a", {"nonlinear_correlation": 0.9, "method": "FastWarp SyN"})):
+        (ws.root / "subjects" / sid / "CONNECTOME" / "T1" / "t1.json").write_text(json.dumps({"registration": {"pass2": q}}))
+    s = export_study(ws, sample="processed", log=lambda m: None)
+    assert "process this scan again" in s["alignment_flags"]["sub-01_ses-a"]
+    assert "process this scan again" not in s["alignment_flags"].get("sub-02_ses-a", "")

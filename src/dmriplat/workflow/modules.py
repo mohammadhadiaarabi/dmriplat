@@ -521,13 +521,13 @@ def m_cerebellum(ctx, atlases, tracts, cerebral_atlas):
     import nibabel as nib
     from ..cerebellum import run_cerebellum
     t1dir = ctx.out / "CONNECTOME" / "T1"
-    if not (t1dir / "T1w_template_warp.npz").exists():
-        from ..t1seg import run_t1
+    from ..t1seg import aligned_with_old_method, atlases_in, run_t1
+    if not (t1dir / "T1w_template_warp.npz").exists() or aligned_with_old_method(t1dir):
         dimg = nib.load(ctx.art["preprocessed"])
         bv = np.loadtxt(str(ctx.art["preprocessed"]).replace(".nii.gz", ".bval"))
         ref = np.asarray(dimg.dataobj, np.float32)[..., bv < 50].mean(-1)
         ctx.log("── T1 segmentation (for the cerebellum)")
-        run_t1(ctx.art["t1"], t1dir, dwi_ref=ref, dwi_ref_affine=dimg.affine, atlases=("dk-t1",), log=ctx.log)
+        run_t1(ctx.art["t1"], t1dir, dwi_ref=ref, dwi_ref_affine=dimg.affine, atlases=atlases_in(t1dir), log=ctx.log)
     kw = {}
     if tracts and ctx.has("wmfod"):
         maps = {"FA": ctx.art["fa"]}
@@ -540,6 +540,19 @@ def m_cerebellum(ctx, atlases, tracts, cerebral_atlas):
     ctx.steps["cerebellum"] = {"dir": str(ctx.out / "CEREBELLUM"), "summary": str(ctx.out / "CEREBELLUM" / "cerebellum.json"),
                                "atlases": list(r.get("atlases", {})), "bundles": len(r.get("bundles", {}))}
     return {"cerebellum": str(ctx.out / "CEREBELLUM")}
+
+
+# ----------------------------------------------------------------------------- regions without a T1
+@module("regions.synthseg", "model", "brain regions from the b0 image, no T1 needed (SynthSeg)",
+        requires=("preprocessed", "mask"), optional=("fa", "md"), provides=("regions",), stage="post", params={})
+def m_regions(ctx):
+    """32 brain regions labelled on the mean b0 with SynthSeg (Billot 2023), and the average of each
+    TENSOR/MICRO map in them. For scans without a T1; needs `dmri-models install synthseg`."""
+    from ..synthseg import run_regions, scan_inputs
+    r = run_regions(*scan_inputs(ctx.out, ctx.art["preprocessed"], ctx.art["mask"]), ctx.out / "REGIONS", log=ctx.log)
+    ctx.steps["regions"] = {"dir": str(ctx.out / "REGIONS"), "summary": str(ctx.out / "REGIONS" / "regions.json"),
+                            "warnings": r["warnings"]}
+    return {"regions": str(ctx.out / "REGIONS")}
 
 
 # ----------------------------------------------------------------------------- report

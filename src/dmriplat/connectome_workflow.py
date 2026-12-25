@@ -100,6 +100,7 @@ def run_connectome(fod_path, gm_path, csf_path, peaks_path, mask_path, reg_image
                                           log=log)
     else:
         reg_q = {"route": "T1", **t1_result.report.get("registration", {}),
+                 "alignment_check": t1_result.report.get("alignment_check"),
                  "t1_to_dwi": t1_result.report.get("t1_to_dwi"),
                  "brain_mask_ml": t1_result.report.get("brain_mask_ml"),
                  "warnings": t1_result.report.get("warnings", [])}

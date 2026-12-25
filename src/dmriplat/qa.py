@@ -436,6 +436,7 @@ def build_report(out_dir, summary: dict, imported, fit, formats=("html",)) -> Pa
         _autotrack_page(pdf, steps, steps["tensor"]["mask"])
         _tractometry_pages(pdf, steps)
         _markov_pages(pdf, steps)
+        _regions_page(pdf, steps)
         _cerebellum_pages(pdf, steps)
         _t1_page(pdf, steps)
         _connectome_page(pdf, steps)
@@ -734,6 +735,42 @@ def _markov_pages(pdf, steps: dict) -> None:
         plt.close(fig)
 
 
+def _regions_page(pdf, steps: dict) -> None:
+    rg = steps.get("regions")
+    if not rg or not (Path(rg["dir"]) / "regions.tsv").exists():
+        return
+    d = Path(rg["dir"])
+    rows = [ln.split("\t") for ln in (d / "regions.tsv").read_text(encoding="utf-8").splitlines()]
+    head, rows = rows[0], rows[1:]
+    fig = plt.figure(figsize=A4)
+    fig.suptitle("Brain regions found on the b0 image (SynthSeg, no T1)", fontsize=11)
+    if (d / "regions.png").exists():
+        ax = fig.add_axes([0.1, 0.56, 0.8, 0.38])
+        ax.imshow(plt.imread(str(d / "regions.png")))
+        ax.axis("off")
+    show = [c for c in ("mean_FA", "mean_MD", "mean_NODDI_NDI", "mean_NODDI_ODI", "mean_DKI_MK", "mean_FW_F") if c in head][:4]
+    side = {r[1]: r for r in rows}
+    names = [n[5:] for n in side if n.startswith("Left-")]
+
+    def cell(n, c):
+        v = side.get(n, [""] * len(head))[head.index(c)]
+        return "–" if not v else f"{1000 * float(v):.2f}" if c == "mean_MD" else f"{float(v):.2f}"
+    short = {"mean_MD": "MD×10³", "mean_NODDI_NDI": "NDI", "mean_NODDI_ODI": "ODI", "mean_DKI_MK": "MK", "mean_FW_F": "free water"}
+    lines = [f"{'region':<24}" + "".join(f"{short.get(c, c[5:]) + ' L':>13}{short.get(c, c[5:]) + ' R':>13}" for c in show)]
+    lines += [f"{n:<24}" + "".join(f"{cell('Left-' + n, c):>13}{cell('Right-' + n, c):>13}" for c in show) for n in names]
+    fig.text(0.05, 0.53, "\n".join(lines), va="top", fontsize=7, family="monospace")
+    try:
+        warn = json.loads((d / "regions.json").read_text(encoding="utf-8")).get("warnings", [])
+    except (OSError, ValueError):
+        warn = []
+    fig.text(0.05, 0.31, "\n".join([f"[WARNING] {w}" for w in warn] + [
+        "Average of each map in the region (MD in 10⁻³ mm²/s). All measures: REGIONS/regions.tsv.",
+        "The regions come from the b0 image: use them to average measures, not as volumes. Research use only."]),
+        va="top", fontsize=7.5, color="C3" if warn else "k", wrap=True)
+    pdf.savefig(fig)
+    plt.close(fig)
+
+
 def _cerebellum_pages(pdf, steps: dict) -> None:
     cb = steps.get("cerebellum")
     if not cb:
@@ -917,7 +954,7 @@ def _registration_text(reg: dict) -> list:
         if isinstance(reg.get(k), dict):
             q = reg[k]
             out.append(f"  template {k}: affine r {q.get('affine_correlation')}, nonlinear r {q.get('nonlinear_correlation')}, "
-                       f"scale det {q.get('affine_scale_det', '—')}")
+                       f"scale det {q.get('affine_scale_det', '—')}" + (f" ({q['method']})" if q.get("method") else ""))
     if "affine_correlation" in reg:
         out.append(f"  template: affine r {reg.get('affine_correlation')}, nonlinear r {reg.get('nonlinear_correlation')}")
     if reg.get("t1_to_dwi"):
@@ -982,6 +1019,10 @@ def _t1_page(pdf, steps: dict) -> None:
     reg = rep.get("registration", {})
     lines = _registration_text({"route": "T1", **reg, "t1_to_dwi": rep.get("t1_to_dwi"),
                                 "brain_mask_ml": rep.get("brain_mask_ml")})
+    ck = rep.get("alignment_check") or {}
+    if ck.get("dice_nonlinear") is not None:
+        lines.append(f"  alignment check: brain structures overlap the template's by {ck['dice_nonlinear']:.2f} "
+                     f"(Dice; {ck['dice_linear']:.2f} after the linear step alone)")
     lines.append(f"tissue volumes (ml): {rep.get('volumes_ml')}")
     lines.append("parcellation: " + "; ".join(f"{k}: {v['present']}/{v['nodes']} nodes" for k, v in rep.get("parcellation", {}).items()))
     ax.text(0, 1, "\n".join(lines), va="top", fontsize=7.5, family="monospace")

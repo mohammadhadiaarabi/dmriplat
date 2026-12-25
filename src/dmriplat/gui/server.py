@@ -323,6 +323,8 @@ def pipeline_args(s: dict, opt: dict, out: Path) -> list:
             a += ["--markov-connectome", opt.get("connectome_atlases", "schaefer-100-7").split(",")[0]]
     if opt.get("cerebellum") and s.get("t1"):
         a.append("--cerebellum")
+    if opt.get("regions"):
+        a.append("--regions")
     if opt.get("autotrack"):
         a.append("--autotrack")
         if opt.get("autotrack_tracts"):
@@ -721,6 +723,9 @@ def models_status() -> dict:
     st["greedy"] = importlib.util.find_spec("picsl_greedy") is not None
     from ..t1_parcellation import available as _bc
     st["brainchop"] = _bc()
+    from ..synthseg import installed as _ss
+    st["synthseg"] = _ss()
+    st["fastwarp"] = importlib.util.find_spec("fastwarp") is not None
     from ..brain_figures import installed as _bf
     st["brainfigures"] = _bf()
     return st

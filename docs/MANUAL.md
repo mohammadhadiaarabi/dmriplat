@@ -36,7 +36,7 @@ far:
 14. **Structural connectomes** (`dmri-connectome`; micapipe-style): probabilistic
     anatomically-constrained tracking, SIFT2-style weights, Schaefer/Tian/SUIT parcellations,
     weighted / edge-length / FA / MD matrices, graph measures and figures.
-15. **Registration** (`dmriplat.register`, affine) and `dmriplat.nonlinear` (demons), and
+15. **Registration** (`dmriplat.register`, rigid/affine; `dmriplat.nonlinear`, FastWarp SyN), and
     **T1 preparation** (`dmriplat.anat`):
    rigid/affine alignment in world coordinates (mutual information or correlation ratio),
    template alignment, bias correction and white-matter normalisation.
@@ -86,7 +86,7 @@ the chain of steps, parameters, and the papers to cite.
 ## Install and run
 
 ```bash
-pip install -e .            # needs Python ≥ 3.10; installs numpy, scipy, nibabel
+pip install -e .            # needs Python ≥ 3.11; installs numpy, scipy, nibabel
 dmri-import dwi.nii.gz -o out/
 ```
 
@@ -585,9 +585,7 @@ Written from Yeh's publications and AutoTrack's documented parameters (DSI Studi
 is now "all rights reserved", so none of its code is used):
 
 1. **Registration** of the subject's QA (GQI; FA works too) to the HCP QA template:
-   affine (12 dof, NMI), then demons (`dmriplat.nonlinear`). On sub-CON03 the QA correlation
-   with the template rises from 0.75 (affine) to 0.83. The demons step recovers a known
-   smooth 4 mm warp of a real QA map to 0.44 mm.
+   FastWarp (rigid, affine, SyN at 2 mm; see "Alignment to the MNI template").
 2. **Atlas**: DSI Studio's population tractography atlas (HCP-1065, `human.tt.gz` + names),
    read by `dmriplat.atlas_io` — the `.tt.gz` format was decoded from the files themselves
    and is mapped through its `trans_to_mni` matrix, so atlas tracts arrive in RAS world mm.
@@ -836,7 +834,7 @@ code used), with each step reimplemented from its method paper:
    ≈ 0.5 on sub-CON03), so micapipe's cutoff 0.06 applies.
 2. **Parcellations** in subject space: Schaefer 2018 (100–1000 parcels, 7/17 networks; MIT),
    Tian 2020 subcortex S1, SUIT cerebellum; nodes ordered subcortex · cortex · cerebellum as
-   in micapipe. Mapped through the QA-template warp (affine + demons) by majority vote per
+   in micapipe. Mapped through the QA-template warp (FastWarp) by majority vote per
    voxel (a fine-to-coarse vote without background inflated a test region 2×; fixed and
    tested). `dmri-models install atlases`.
 3. **Anatomical constraints** (ACT, Smith 2012): accept on reaching cortex (cropped at the
@@ -864,9 +862,9 @@ code used), with each step reimplemented from its method paper:
 
 ### T1 route (`dmri-connectome … --t1 T1w.nii.gz`, `dmri-preproc … --t1 … --connectome`)
 
-1. **Registration** to the ICBM152 2009b T1 template: affine (NMI) + demons, twice (raw, then
-   bias-corrected and brain-only); labels and priors are pulled onto the 1 mm T1 grid through
-   the numerically inverted warp (round trip 0.0004 mm).
+1. **Registration** to the ICBM152 2009b T1 template with FastWarp, twice (whole head at
+   2 mm to find the brain, then bias-corrected and brain-only at 1 mm); labels and priors are
+   pulled onto the 1 mm T1 grid through SyN's inverse warp. See "Alignment to the MNI template".
 2. **N4** bias correction inside the brain.
 3. **Tissue segmentation**: three-class Gaussian mixture with template tissue priors (CHA
    level-0 map) and a Potts MRF (mean field), as in SPM unified segmentation / FSL FAST.
@@ -1015,7 +1013,9 @@ A dedicated module for the cerebellum. It needs a T1, and CSD for the tracts.
 **Registration.** The whole-brain warp is least accurate in the cerebellum, so the
 subject's cerebellum (BrainChop's cerebellar cortex and white matter) is cut out of the T1 and
 registered on its own. It goes to the cerebellum-only MNI152NLin2009cSym template of the
-DiedrichsenLab collection, affine and then demons, as SUIT does (Diedrichsen 2006).
+DiedrichsenLab collection with FastWarp, starting from the whole-brain alignment, as SUIT does with
+its own code (Diedrichsen 2006). Overlap with the template's cerebellum on ds001226 CON01 and CON03:
+0.93 (Dice).
 
 **Parcellations.** Atlases are pulled through that warp and fitted to the subject's own anatomy:
 * cortical parcels only in the subject's cerebellar cortex;
@@ -1258,7 +1258,7 @@ analysis sample of the Study tab, or every processed scan not excluded.
 grid in the space of dmriplat's T1 template (ICBM152 2009b nonlinear asymmetric,
 `MNI152NLin2009bAsym`), 2 mm (default) or 1 mm, integer MNI coordinates. Each map goes from its
 diffusion grid to MNI in a single trilinear interpolation through the transforms computed when
-the scan was processed: the nonlinear T1 → template warp (affine + demons) and the rigid
+the scan was processed: the nonlinear T1 → template warp (FastWarp) and the rigid
 T1 → diffusion registration. Values outside the brain mask are 0; the NIfTI header is marked
 MNI (sform/qform code 4). Files are named in the BIDS derivatives style:
 
@@ -1478,23 +1478,46 @@ outliers) in `pipeline.json`, so the QC tables still show them. A scan without a
 dmri-workflow run already-preprocessed out/sub-01/PREPROCESSED/sub-01_dwi_preproc.nii.gz -o out/sub-01
 ```
 
-## Faster T1 registration (optional, Greedy)
+## Alignment to the MNI template (FastWarp)
 
-When `picsl_greedy` is installed (the installer adds it; or `dmri-models install greedy`), the
-anatomical stage uses Greedy (Yushkevich et al., Apache-2.0, prebuilt for Apple Silicon and
-Intel) for two steps: the 12-parameter T1 → MNI affine and the rigid T1 → DWI alignment.
-dmriplat's own demons step and everything after it are unchanged.
+Since 0.35.0 every nonlinear alignment to a template (T1, QA, cerebellum) is made by
+[FastWarp](https://github.com/WyssCenter/fastwarp) (Wyss Center, Apache-2.0), which is installed
+with dmriplat: rigid, affine and SyN, the methods of ANTs. It replaces dmriplat's own demons code,
+which was removed.
 
-On AOMIC-PIOP2 sub-0001 (2 cores), the T1 stage took 222 s instead of 580 s:
-* T1 → template affine: 3 s instead of ≈ 150 s, matching our own result (correlation with the
-  template 0.628 vs 0.630).
-* T1 → DWI: 6 s instead of ≈ 30 s; the two matrices differ by 0.11 mm on average over the
-  brain.
-* Tissue volumes agree within 3%.
+**Why.** On ds001226 CON01 and CON03, brain structures were labelled independently (SynthSeg) on
+the T1 and on the template. Mean overlap (Dice) of 12 structures after each alignment:
 
-Each Greedy result is checked (plausible scale, and in the second pass it must match the
-template at least as well as the first-pass start), with automatic fallback to dmriplat's own
-registration. `DMRIPLAT_REGISTRATION=native` forces the built-in code.
+| | CON01 | CON03 |
+|---|---|---|
+| linear step only | 0.70 | 0.77 |
+| demons (dmriplat ≤ 0.34) | 0.79 | 0.77 |
+| **FastWarp (0.35)** | **0.88** | **0.87** |
+
+Two healthy adults of one study: not a validation for children, older people or lesions.
+
+**Speed.** FastWarp uses the graphics card (Metal, Vulkan or DirectX 12) when there is a usable
+one; its authors report about 2 s per registration on a large NVIDIA card. Without one it runs on
+the processor: about 5 minutes for the two passes on 2 cores, with up to about 4 GB of memory.
+When memory is short, a coarser grid (1.5 or 2 mm) is used and the log says so.
+
+**Checks.** `t1.json` and the QA report give the match before and after the nonlinear step
+(`alignment_check`): with BrainChop, the overlap of brain structures; otherwise the image
+correlation. A warning appears when the nonlinear step did not help, when the match is poor, or
+when the warp folds. If the first start fails, a second one from Greedy or dmriplat's own affine
+code is tried, and the better result is kept.
+
+**Settings.** With "Use the GPU" off in the app (`--device cpu`), FastWarp uses the processor.
+`FASTWARP_ENGINE=cpu` or `gpu` overrides this.
+
+**Scans processed before 0.35.0** keep their old warp, and it can still be read. Do not mix the two
+in one group analysis in MNI space: process all scans again with one version.
+
+## Faster T1 → DWI alignment (optional, Greedy)
+
+When `picsl_greedy` is installed (the installer adds it; or `dmri-models install greedy`), Greedy
+(Yushkevich et al., Apache-2.0) also computes the rigid T1 → DWI alignment.
+`DMRIPLAT_REGISTRATION=native` switches it off.
 
 T1 → DWI (0.20.0): Greedy's rigid result depends on where it starts. On ds001226 CON01 it
 landed 4–12 mm off, and 36 Schaefer nodes then fell outside the diffusion mask. Both Greedy
@@ -1502,6 +1525,26 @@ and dmriplat's own registration now run, and the one whose result matches the T1
 inside the brain (NMI) is kept: on CON01 NMI was 1.021 for dmriplat's own registration and
 1.009 for Greedy. `t1.json` lists both candidates. This costs the native registration's
 ≈ 30 s.
+
+## Brain regions without a T1 (`dmri-regions`, `--regions`, SynthSeg)
+
+SynthSeg (Billot et al. 2023) labels brain images of any contrast. dmriplat runs its segmentation
+network on the mean b = 0 image and writes the average of every map in 32 regions, so a scan without
+a T1 also gets values for the thalamus, hippocampus, and so on.
+
+* Install once: Models tab → synthseg, or `dmri-models install synthseg` (53 MB; from the MedMLX
+  conversion of the original weights, checked by SHA-256, converted to ONNX on your computer).
+* Use: tick "Averages in 32 brain regions" in Run, or the goal "Compare brain regions" in Guided
+  mode; for a finished scan: `dmri-regions out/sub-01`. It takes about a minute and 3–4 GB of
+  memory.
+* Output `REGIONS/`: `regions.tsv` (mean, median, SD per measure), `regions_space-dwi.nii.gz`,
+  `regions_1mm.nii.gz`, `regions.png`. The means are also in the exported tables.
+
+**How reliable.** b0-only labels against SynthSeg's own T1 labels, ds001226 CON01 / CON03 (Dice):
+thalamus 0.88 / 0.89, white matter 0.85 / 0.84, caudate 0.84 / 0.84, putamen 0.83 / 0.84,
+hippocampus 0.75 / 0.74, cortex 0.70 / 0.69. Volumes are biased (ventricles about 25 % too large,
+hippocampus 17 % too small), so they are marked approximate and not exported. With a T1, use the T1
+parcellation. The weights are under the FreeSurfer Software License: research use, not clinical use.
 
 ## Fast compiled kernels (optional, Rust)
 
@@ -1783,7 +1826,7 @@ On the import side:
   (`dmri-models install kernels`), as no prebuilt macOS binaries are shipped.
 * AutoTrack: needs DSI Studio's HCP-1065 atlas file (not redistributable here); tested on
   synthetic bundles and the registration on real data, not yet against DSI Studio's own output.
-  Its nonlinear step is demons on QA, not DSI Studio's own registration.
+  Its nonlinear step is FastWarp SyN on QA, not DSI Studio's own registration.
 * `dmri-import` takes phase encoding from metadata; the image-based check runs in
   `dmri-sdc`, where both scans are available. In ds001226 the sidecars of sub-CON02 and
   sub-PAT03 say `i-` for the "PA" scans; `dmri-sdc` stops on the mismatch and, with

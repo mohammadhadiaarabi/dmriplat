@@ -5,7 +5,7 @@ Parcellation (needs a T1)
 The whole-brain warp is least accurate in the cerebellum (small, folded, close to the
 tentorium and the skull base). As SUIT does (Diedrichsen 2006), the cerebellum is registered
 on its own: the subject's cerebellum (BrainChop's cerebellar cortex and white matter, dilated)
-is cut out of the T1 and registered (affine + demons) to the cerebellum-only MNI152NLin2009cSym
+is cut out of the T1 and registered (FastWarp: affine + SyN) to the cerebellum-only MNI152NLin2009cSym
 template of the Diedrichsen lab collection. The atlases are then pulled through that warp and
 fitted to the subject's own anatomy: cortical parcels only in BrainChop's cerebellar cortex,
 left/right parcels only on their side, deep nuclei only in cerebellar white matter, and cortex
@@ -241,20 +241,32 @@ def atlas_on_template(atlas: str, directory=None):
 
 
 # ----------------------------------------------------------------------------- registration
-def register_cerebellum(t1: np.ndarray, affine: np.ndarray, seg: np.ndarray, directory=None, log=print):
-    """SUIT-style: the subject's cerebellum alone, registered to the cerebellar template.
-    Returns the warp (template world → subject world) and its quality."""
+def template_cerebellum(full: np.ndarray, directory=None) -> np.ndarray:
+    """The cerebellum alone on the template: the template's own mask also holds the brain stem and
+    diencephalon, so the lobular atlas (closed and filled) says which part is cerebellum."""
+    lab = np.pad(atlas_on_template("lobules", directory)[0] > 0, 6)
+    return ndimage.binary_fill_holes(ndimage.binary_closing(lab, iterations=4))[6:-6, 6:-6, 6:-6] & full
+
+
+def register_cerebellum(t1: np.ndarray, affine: np.ndarray, seg: np.ndarray, directory=None, start=None, log=print):
+    """SUIT-style: the subject's cerebellum and brain stem alone, registered to the cerebellar
+    template from the whole-brain affine ``start`` (template → subject; None: centres of mass).
+    Returns the warp (template world → subject world) and its quality.
+
+    Both images are cut to the same structures (cerebellum, brain stem, ventral diencephalon,
+    fourth ventricle). On ds001226 CON01 the cerebellum then overlaps the template by 0.93 (Dice),
+    against 0.91 with the whole-brain warp and 0.86 when the cuts differ."""
     from .autotrack import subject_to_template
     d = model_dir(directory) / "atlases"
     timg = nib.load(str(d / f"{_TPL}_T1w.nii"))
-    tmask = np.asarray(nib.load(str(d / f"{_TPL}_desc-cereb_mask.nii")).dataobj) > 0.5
-    tpl = np.asarray(timg.dataobj, np.float32) * ndimage.binary_dilation(tmask, iterations=3)
+    full = np.asarray(nib.load(str(d / f"{_TPL}_desc-cereb_mask.nii")).dataobj) > 0.5
+    tmask = template_cerebellum(full, directory)
+    tpl = np.asarray(timg.dataobj, np.float32) * full
     cb = np.isin(seg, CEREBELLUM_CLASSES)
     if cb.sum() < 1000:
         raise ValueError("no cerebellum found in the T1 segmentation (the field of view may exclude it)")
     vs = np.sqrt((affine[:3, :3] ** 2).sum(0))
-    # the template image holds the brain stem too: keep it in the subject's image as well
-    region = ndimage.binary_dilation(cb | (seg == tp.IDX["Brain-Stem"]), iterations=max(1, int(round(3 / vs.min()))))
+    region = cb | np.isin(seg, [tp.IDX[n] for n in ("Brain-Stem", "Left-VentralDC", "Right-VentralDC", "4th-Ventricle")])
     sl = ndimage.find_objects(region.astype(np.int8))[0]
     sl = tuple(slice(max(0, s.start - 8), min(n, s.stop + 8)) for s, n in zip(sl, t1.shape))
     crop = (np.asarray(t1, np.float32) * region)[sl]
@@ -262,12 +274,11 @@ def register_cerebellum(t1: np.ndarray, affine: np.ndarray, seg: np.ndarray, dir
     caff[:3, 3] = affine[:3, :3] @ np.array([s.start for s in sl]) + affine[:3, 3]
     t0 = time.time()
     log("  cerebellum-only registration to the cerebellar template (SUIT-style)")
-    warp, q = subject_to_template(crop, caff, tpl, timg.affine, spacing=1.0, log=log, staged=True)
+    warp, q = subject_to_template(crop, caff, tpl, timg.affine, spacing=1.0, log=log, init=start)
     q["seconds"] = round(time.time() - t0, 1)
-    # quality where both have cerebellum (the whole-template correlation is low whenever the
-    # acquisition cuts the inferior cerebellum or brain stem, which the template has)
-    on_t = warp.warp_image(crop, caff)
-    cb_t = warp.warp_image(cb[sl].astype(np.float32), caff) > 0.5
+    # quality in the cerebellum alone
+    on_t = warp.sample(crop, caff, tmask.shape, timg.affine)
+    cb_t = warp.sample(cb[sl].astype(np.float32), caff, tmask.shape, timg.affine) > 0.5
     both = tmask & cb_t
     q["cerebellum_correlation"] = round(float(np.corrcoef(on_t[both], timg.get_fdata()[both])[0, 1]), 3) if both.sum() > 100 else None
     q["cerebellum_dice"] = round(float(2 * both.sum() / max(tmask.sum() + cb_t.sum(), 1)), 3)
@@ -486,7 +497,12 @@ def run_cerebellum(out_dir, t1_dir, *, fod_path=None, gm_path=None, csf_path=Non
     vox_ml = float(np.prod(vs)) / 1000
 
     log("── cerebellum: registration")
-    cwarp, q = register_cerebellum(t1, A, seg, directory, log=log)
+    whole = td / "T1w_template_warp.npz"
+    start = None
+    if whole.exists():
+        from .t1seg import load_warp
+        start = load_warp(whole).affine_T
+    cwarp, q = register_cerebellum(t1, A, seg, directory, start=start, log=log)
     rep["registration"] = q
     log(f"  cerebellum {q['cerebellum_ml']} ml; on the template: overlap (Dice) {q['cerebellum_dice']}, intensity "
         f"correlation {q['cerebellum_correlation']}; {100 * q['template_cerebellum_covered']:.0f}% of the template "

@@ -33,7 +33,7 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
                  recon=(), track=0, tractseg=False, tractseg_models=None, autotrack=False,
                  autotrack_tracts=None, autotrack_models=None, autotrack_workers=None, connectome=False,
                  connectome_atlases=("schaefer-100-7", "schaefer-400-7"), connectome_streamlines=100000,
-                 connectome_atlas_dir=None, report_formats=("html",), micro=(), tractometry=False, markov=False, markov_connectome=(), cerebellum=False, cerebellum_atlases=None, cerebellum_tracts=100000, cortex_source="volume", freesurfer_dir=None,
+                 connectome_atlas_dir=None, report_formats=("html",), micro=(), tractometry=False, markov=False, markov_connectome=(), cerebellum=False, regions=False, cerebellum_atlases=None, cerebellum_tracts=100000, cortex_source="volume", freesurfer_dir=None,
                  log=print) -> dict:
     from .cli_preproc import biascorrect_main, degibbs_main, denoise_main
     from .eddy_workflow import run_eddy
@@ -345,20 +345,27 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
         steps["markov"] = {"dir": str(out / "MARKOV"), "summary": str(out / "MARKOV" / "markov.json"),
                            "sources": list(r.get("sources", {})),
                            "connectome": [k for k in (r.get("connectome") or {}) if k != "chain"]}
+    if regions:
+        from .synthseg import run_regions, scan_inputs
+        r = timed("brain regions (SynthSeg)", lambda: run_regions(
+            *scan_inputs(out, final_dwi, tens["outputs"]["mask"]), out / "REGIONS", log=log))
+        steps["regions"] = {"dir": str(out / "REGIONS"), "summary": str(out / "REGIONS" / "regions.json"),
+                            "warnings": r["warnings"]}
     if cerebellum:
         if t1 is None:
             raise ValueError("--cerebellum needs the T1 (--t1): the cerebellum is parcellated on it")
         from .cerebellum import DEFAULT_ATLASES, run_cerebellum
         t1dir = out / "CONNECTOME" / "T1"
-        if not (t1dir / "T1w_template_warp.npz").exists() or not (t1dir / "T1w_5tt.nii.gz").exists():
+        from .t1seg import aligned_with_old_method, atlases_in, run_t1
+        if not (t1dir / "T1w_template_warp.npz").exists() or not (t1dir / "T1w_5tt.nii.gz").exists() \
+                or aligned_with_old_method(t1dir):
             import numpy as _np
             import nibabel as _nib
-            from .t1seg import run_t1
             dimg = _nib.load(str(final_dwi))
             bv = _np.loadtxt(str(final / f"{stem}_preproc.bval"))
             ref = _np.asarray(dimg.dataobj, _np.float32)[..., bv < 50].mean(-1)
             timed("T1 segmentation (for the cerebellum)", lambda: run_t1(
-                t1, t1dir, dwi_ref=ref, dwi_ref_affine=dimg.affine, atlases=("dk-t1",), log=log))
+                t1, t1dir, dwi_ref=ref, dwi_ref_affine=dimg.affine, atlases=atlases_in(t1dir), log=log))
         ckw = {}
         if "fod" in steps and cerebellum_tracts:
             fo = steps["fod"]
@@ -447,6 +454,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="odd/even slice intensity correction for interleaved acquisitions (auto: when detected, >1%%)")
     p.add_argument("--pdf-report", action="store_true",
                    help="also write QA_report.pdf (the interactive QA_report.html is always written)")
+    p.add_argument("--regions", action="store_true",
+                   help="average measures in 32 brain regions found on the b0 image, no T1 needed (SynthSeg; "
+                        "dmri-models install synthseg)")
     p.add_argument("--cerebellum", action="store_true",
                    help="cerebellum module (needs --t1): SUIT-style cerebellar registration, structural (lobules, "
                         "nuclei) and functional (MDTB, Buckner, Nettekoven) parcellations, cerebellar tracts "
@@ -503,7 +513,7 @@ def main(argv=None) -> int:
                          fix_gradients=a.fix_gradients,
                          micro=(("dti", "dki", "fwdti", "noddi") if a.micro.strip() == "all"
                                 else tuple(x.strip() for x in a.micro.split(",") if x.strip())),
-                         recon=tuple(x for x in a.recon.split(",") if x), track=a.track, tractseg=a.tractseg, tractometry=a.tractometry, cerebellum=a.cerebellum, cerebellum_atlases=tuple(x for x in a.cerebellum_atlases.split(',') if x) or None, cerebellum_tracts=a.cerebellum_tracts, markov=a.markov, markov_connectome=tuple(x for x in a.markov_connectome.split(',') if x), slice_intensity=a.slice_intensity, cortex_source=a.cortex_source, freesurfer_dir=a.freesurfer_dir,
+                         recon=tuple(x for x in a.recon.split(",") if x), track=a.track, tractseg=a.tractseg, tractometry=a.tractometry, cerebellum=a.cerebellum, regions=a.regions, cerebellum_atlases=tuple(x for x in a.cerebellum_atlases.split(',') if x) or None, cerebellum_tracts=a.cerebellum_tracts, markov=a.markov, markov_connectome=tuple(x for x in a.markov_connectome.split(',') if x), slice_intensity=a.slice_intensity, cortex_source=a.cortex_source, freesurfer_dir=a.freesurfer_dir,
                          tractseg_models=Path(a.tractseg_models) if a.tractseg_models else None,
                          autotrack=a.autotrack, autotrack_tracts=a.autotrack_tracts, autotrack_workers=a.autotrack_workers,
                          autotrack_models=Path(a.autotrack_models) if a.autotrack_models else None,

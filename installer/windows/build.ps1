@@ -68,7 +68,7 @@ Remove-Item -Recurse -Force "$site\bin" -ErrorAction SilentlyContinue   # consol
 # --- 3. check the private Python works on its own
 Say "3/5  self-test of the bundled Python"
 $env:PYTHONUTF8 = $null
-Run "$py\python.exe" @("-c", "import dmriplat, numpy, scipy, nibabel, onnxruntime, dmriplat.gui.server, dmriplat.gui.launch; print('dmriplat', dmriplat.__version__, '| numpy', numpy.__version__, '| onnxruntime', onnxruntime.__version__)")
+Run "$py\python.exe" @("-c", "import dmriplat, numpy, scipy, nibabel, onnxruntime, fastwarp, dmriplat.gui.server, dmriplat.gui.launch; print('dmriplat', dmriplat.__version__, '| numpy', numpy.__version__, '| onnxruntime', onnxruntime.__version__)")
 Run "$py\python.exe" @("-m", "dmriplat.synb0.models", "status")
 & "$py\python.exe" -m compileall -q -j 0 $site | Out-Null   # faster first start; a few test files of libraries do not compile: harmless
 

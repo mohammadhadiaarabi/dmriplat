@@ -745,7 +745,8 @@ const OPTS = [
     ['bias', 'Bias-field correction (N4)', true], ['fix_gradients', 'Fix gradient table if a flip/swap is detected', false],
     ['use_gpu', 'Use the GPU when available (Apple Metal / NVIDIA)', true]]],
   ['Microstructure', [['micro_dti', 'DTI (FA, MD, AD, RD)', true], ['micro_dki', 'DKI — kurtosis (multi-shell)', true],
-    ['micro_fwdti', 'Free-water DTI (single-shell: experimental)', true], ['micro_noddi', 'NODDI (multi-shell)', true]]],
+    ['micro_fwdti', 'Free-water DTI (single-shell: experimental)', true], ['micro_noddi', 'NODDI (multi-shell)', true],
+    ['regions', 'Averages in 32 brain regions, no T1 needed (SynthSeg on the b0 image; install it in the Models tab; about 4 GB of free memory)', false]]],
   ['Fibre orientations', [['csd', 'Multi-tissue CSD (2 tissues for single-shell data)', true], ['gqi', 'GQI (QA)', true]]],
   ['Tractography & bundles', [['track_on', 'Deterministic whole-brain tracking', true], ['tractseg', 'TractSeg 72 bundles', false], ['autotrack', 'AutoTrack bundles (atlas)', false], ['tractometry', 'Tract profiles along the bundles (all microstructure maps)', false],
     ['markov', 'Markov tractography: exact bundle densities and profiles, no streamline sampling (after MPAT; needs TractSeg or AutoTrack)', false]]],
@@ -947,7 +948,7 @@ async function renderRun() {
       options = {skip_preproc: c('skip_preproc'), denoise: c('denoise'), degibbs: c('degibbs_auto') ? 'auto' : 'off', bias: c('bias'), fix_gradients: c('fix_gradients'),
       device: c('use_gpu') ? 'auto' : 'cpu',
       csd: c('csd') || c('connectome') || c('markov') || c('cerebellum'), gqi: c('gqi'), track: c('track_on') ? +$('#o_track').value : 0, tractseg: c('tractseg'),
-      autotrack: c('autotrack'), tractometry: c('tractometry'), markov: c('markov'), markov_connectome: c('markov_connectome'), autotrack_tracts: $('#o_att').value, connectome: c('connectome'), surface_cortex: c('surface_cortex'), t1_guided: c('t1_guided'), cerebellum: c('cerebellum'),
+      autotrack: c('autotrack'), tractometry: c('tractometry'), markov: c('markov'), markov_connectome: c('markov_connectome'), autotrack_tracts: $('#o_att').value, connectome: c('connectome'), surface_cortex: c('surface_cortex'), t1_guided: c('t1_guided'), cerebellum: c('cerebellum'), regions: c('regions'),
       micro_dti: c('micro_dti'), micro_dki: c('micro_dki'), micro_fwdti: c('micro_fwdti'), micro_noddi: c('micro_noddi'),
       connectome_atlases: $('#o_atl').value, connectome_streamlines: +$('#o_cstr').value, ec_model: $('#o_ec').value, eddy_iterations: +$('#o_eit').value};
     }
@@ -1436,7 +1437,9 @@ async function renderModels() {
     ${row('tractseg', 'TractSeg weights (Zenodo 3518348, Apache-2.0)', `<input type="text" id="tsSrc" placeholder="path to best_weights_ep220.npz (optional)"> <button class="b" onclick="installModel('tractseg','tsSrc')">Install</button>`)}
     ${row('autotrack', 'DSI Studio HCP-1065 tract atlas (from your DSI Studio download)', `<input type="text" id="atSrc" placeholder="path to human.tt.gz"> <button class="b" onclick="installModel('autotrack','atSrc')">Install</button>`)}
     ${row('synb0', 'Synb0-DisCo networks (MIT) — distortion correction without a reverse scan', `<button class="b" onclick="installModel('synb0')">Install</button>`)}
-    ${row('greedy', 'Fast registration (Greedy, Apache-2.0) — T1 normalisation and T1→DWI alignment ~2.5× faster for connectomes', `<button class="b" onclick="installModel('greedy')">Install</button>`)}
+    ${row('fastwarp', 'Alignment to the MNI template (FastWarp, Apache-2.0) — part of dmriplat; uses the graphics card when there is one', '')}
+    ${row('synthseg', 'Brain regions without a T1 (SynthSeg, 53 MB) — averages in 32 regions from the b0 image; FreeSurfer licence: research, not clinical use', `<button class="b" onclick="installModel('synthseg')">Install</button>`)}
+    ${row('greedy', 'Fast rigid alignment (Greedy, Apache-2.0) — T1→DWI alignment', `<button class="b" onclick="installModel('greedy')">Install</button>`)}
     ${row('brainchop', "T1 parcellation without FreeSurfer (BrainChop, MIT): the subject's own Desikan-Killiany atlas (dk-t1, 84 nodes)", `<button class="b" onclick="installModel('brainchop')">Install</button>`)}
     ${row('brainfigures', 'Figures on a template brain (yabplot, MIT) — cortex, tracts, networks and your own statistics, in the Figures tab; about 800 MB with its 3D library', `<button class="b" onclick="installModel('brainfigures')">Install</button>`)}
     ${row('kernels', 'Fast compiled kernels (Rust) — tractography and AutoTrack 5–10× faster; needs the Rust compiler (rustup.rs) once', `<button class="b" onclick="installModel('kernels')">Compile and install</button>`)}

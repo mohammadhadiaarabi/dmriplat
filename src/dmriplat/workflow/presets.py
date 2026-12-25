@@ -77,6 +77,8 @@ def analysis_from_options(opt: dict) -> dict:
         s.append(c)
     if opt.get("cerebellum"):
         s.append({"module": "cerebellum"})
+    if opt.get("regions"):
+        s.append({"module": "regions.synthseg"})
     s.append({"module": "qa.report"})
     return {"name": "analysis-only", "description": "analysis of an existing preprocessing (no preprocessing steps)",
             "steps": [{"module": x["module"], "params": {k: v for k, v in x.items() if k != "module"}} for x in s]}

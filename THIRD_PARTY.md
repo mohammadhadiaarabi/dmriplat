@@ -15,8 +15,9 @@ licences. `dmri-models` writes each one's notice next to the downloaded files
 | nibabel | NIfTI / tractogram input-output | MIT |
 | matplotlib | figures | PSF-based (matplotlib licence) |
 | threadpoolctl, psutil | thread and memory control | BSD-3-Clause |
-| onnx, onnxruntime (optional) | running the TractSeg / Synb0 networks | Apache-2.0 / MIT |
-| picsl_greedy (optional) | fast linear registration (Greedy) | Apache-2.0 (Greedy, ITK, VTK: BSD-style) |
+| fastwarp | alignment to the MNI template (rigid, affine, SyN) | Apache-2.0 (includes ports of ITK and ANTs code, Apache-2.0) |
+| onnx, onnxruntime (optional) | running the TractSeg / Synb0 / SynthSeg networks | Apache-2.0 / MIT |
+| picsl_greedy (optional) | fast rigid registration (Greedy) | Apache-2.0 (Greedy, ITK, VTK: BSD-style) |
 | brainchop (optional) | T1 parcellation network runner | MIT |
 | torch (optional) | GPU acceleration | BSD-3-Clause |
 
@@ -27,6 +28,7 @@ licences. `dmri-models` writes each one's notice next to the downloaded files
 | TractSeg weights and MNI FA template | MIC-DKFZ/TractSeg, Zenodo 3518348 | Apache-2.0 |
 | Synb0-DisCo network weights | MASILab/Synb0-DISCO | MIT |
 | BrainChop MindSnap-104 model | neuroneural/brainchop | MIT |
+| SynthSeg 2.0 segmentation weights | MedMLX/synthseg-mlx (converted from FreeSurfer 8.2.0) | FreeSurfer Software License: research use; clinical use not advised |
 | NiiVue viewer | niivue/niivue | BSD-2-Clause |
 | ICBM 2009 / MNI152 templates | McConnell Brain Imaging Centre | MNI/McGill permissive licence |
 | Common Hierarchical Atlas tissues | frankyeh/data-atlas | CC BY-SA 4.0 |

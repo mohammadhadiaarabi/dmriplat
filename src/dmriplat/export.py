@@ -40,7 +40,7 @@ SPACE = "MNI152NLin2009bAsym"
 # the template's bounding box in MNI mm (dmriplat's ICBM152 2009b T1, 0.5 mm grid)
 GRID_ORIGIN = (-98.0, -134.0, -72.0)
 GRID_EXTENT = (196.0, 232.0, 188.0)
-FAMILIES = ("whole-brain", "microstructure", "bundles", "connectome", "cerebellum", "quality")
+FAMILIES = ("whole-brain", "microstructure", "bundles", "connectome", "cerebellum", "regions", "quality")
 TENSOR_MAPS = ("FA", "MD", "AD", "RD")
 UNITS = {"MD": "mm²/s", "AD": "mm²/s", "RD": "mm²/s", "FW_MD": "mm²/s", "DKI_MD": "mm²/s", "DKI_AD": "mm²/s",
          "DKI_RD": "mm²/s"}
@@ -179,6 +179,10 @@ def scan_measures(out_dir, row: dict | None = None) -> dict:
         for c, v in r.items():
             if c.startswith("mean_") and c != "mean_length_mm":
                 put("cerebellum", f"cerebellum:{r['bundle']}:{c[5:]}", f"{r.get('name') or r['bundle']}: mean {c[5:]}", v)
+    for r in _tsv(out / "REGIONS" / "regions.tsv"):
+        for c, v in r.items():
+            if c.startswith("mean_"):
+                put("regions", f"region:{r['region']}:{c[5:]}", f"{r['region']}: mean {c[5:]} (region found on the b0 image)", v)
     for k, lbl in (("mean_fd_mm", "head motion: mean framewise displacement (mm)"),
                    ("max_translation_mm", "head motion: largest translation (mm)"),
                    ("outlier_slices_pct", "slice dropouts replaced (% of slices)"), ("snr_b0", "signal-to-noise ratio (b0)"),
@@ -306,6 +310,10 @@ def export_maps(rows, dest, res: float = 2.0, maps=None, log=print) -> list:
         reg = _json(route / "t1.json").get("registration") or {}
         last = reg.get("pass2") or reg.get("pass1") or {}
         rec["t1_template_correlation"] = last.get("nonlinear_correlation")
+        if last and not last.get("method"):                 # demons, before 0.35.0
+            rec["maps_note"] = ("aligned to MNI by dmriplat 0.34 or older, with a weaker method: process this scan again "
+                                "before combining it with others")
+            log(f"  [WARNING] {r['scan']}: {rec['maps_note']}")
         M = ScanToMNI(route, shape, aff)
         m, maff = _load(avail["mask"])
         mask = M.sample(m > 0, maff, order=1, cval=0) > 0.5

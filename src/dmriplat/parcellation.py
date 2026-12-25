@@ -21,7 +21,7 @@ the separate subcortex atlas is then not added on top (their cerebellar regions,
 take precedence over SUIT, which fills the rest). Nodes are always ordered subcortex → cortex → cerebellum.
 
 Files are downloaded by ``dmri-models install atlases`` into the models folder, not bundled.
-Mapping to the subject uses the template → subject warp (affine + demons) by *forward*
+Mapping to the subject uses the template → subject warp (FastWarp) by *forward*
 mapping with a majority vote per subject voxel (see ``to_subject``).
 """
 

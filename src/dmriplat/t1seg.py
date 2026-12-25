@@ -4,7 +4,7 @@
 Methods, written from the papers:
 * Bias field: N4 (Tustison et al. 2010; dmriplat.preproc.bias) inside the brain.
 * Registration to an MNI T1 template (ICBM152 2009b nonlinear asymmetric, as distributed in
-  DSI Studio's public atlas repository): affine (12 dof, NMI) + demons, template → subject;
+  DSI Studio's public atlas repository) with FastWarp: rigid, affine and SyN, template → subject;
   labels and priors are *pulled* onto the 1 mm T1 grid through the inverse mapping.
 * Tissue segmentation: a three-class (CSF, GM, WM) Gaussian mixture on the bias-corrected
   intensities, with spatial priors from the template tissue map (CHA level-0 tissues, CC BY-SA
@@ -188,9 +188,12 @@ def run_t1(t1_path, out_dir, *, dwi_ref=None, dwi_ref_affine=None, atlases=("sch
     tis = np.asarray(tis_img.dataobj).astype(np.int16)
     rep = {}
 
-    log("── T1: registration to the MNI template (pass 1, raw T1)")
+    log("── T1: registration to the MNI template (pass 1, whole head, to find the brain)")
     tpl = np.asarray(timg.dataobj, np.float32)
-    warp, q1 = subject_to_template(t1, A, tpl, timg.affine, log=log, staged=True)
+    M = np.linalg.inv(tis_img.affine) @ timg.affine
+    tpl_brain = ndimage.affine_transform((tis > 0).astype(np.uint8), M[:3, :3], M[:3, 3], output_shape=tpl.shape, order=0) > 0
+    tpl_brain = ndimage.binary_fill_holes(ndimage.binary_closing(tpl_brain, iterations=4))
+    warp, q1 = subject_to_template(t1, A, tpl, timg.affine, spacing=2.0, log=log, brain=tpl_brain)
     # brain mask: template tissue (any class) pulled to the T1, cleaned
     tis_lo, tis_aff = _downsample((tis > 0).astype(np.float32), tis_img.affine, 1.0)
     brain = _pull(tis_lo, tis_aff, warp, shape, A, order=1) > 0.5
@@ -199,9 +202,12 @@ def run_t1(t1_path, out_dir, *, dwi_ref=None, dwi_ref_affine=None, atlases=("sch
     m4 = ndimage.binary_dilation(brain, iterations=2)
     res = n4(t1, m4, vs, spacing_mm=(100.0,), shrink=4, max_iter=300)
     t1c = correct(t1, res.field)
-    log("── T1: registration pass 2 (bias-corrected, brain only)")
-    masked = t1c * ndimage.binary_dilation(brain, iterations=3)
-    warp, q2 = subject_to_template(masked, A, tpl, timg.affine, log=log, staged=True, init_matrix=warp.affine_T)
+    log("── T1: registration to the MNI template (pass 2, bias-corrected, brain only)")
+    m8 = np.ceil(8 / np.abs(np.diag(timg.affine)[:3])).astype(int)      # template cut to the brain + 8 mm: 40 % less memory
+    sl = tuple(slice(max(0, s.start - m), s.stop + m) for s, m in zip(ndimage.find_objects(tpl_brain.astype(np.int8))[0], m8))
+    cut = timg.affine.copy()
+    cut[:3, 3] += cut[:3, :3] @ np.array([s.start for s in sl])
+    warp, q2 = subject_to_template(t1c * brain, A, (tpl * tpl_brain)[sl], cut, spacing=1.0, log=log)
     rep["registration"] = {"pass1": q1, "pass2": q2}
     brain = ndimage.binary_fill_holes(_largest_component(_pull(tis_lo, tis_aff, warp, shape, A, order=1) > 0.5))
 
@@ -270,6 +276,10 @@ def run_t1(t1_path, out_dir, *, dwi_ref=None, dwi_ref_affine=None, atlases=("sch
                 raise RuntimeError(f"the subject's own T1 parcellation needs BrainChop: {exc}") from exc
             log(f"  [NOTE] BrainChop not used ({exc})")
             seg_bc = None
+    rep["alignment_check"] = alignment_check(warp, q2, seg_bc, A, td, log=log)
+    if rep["alignment_check"].get("warning"):
+        rep["warnings"].append(rep["alignment_check"]["warning"])
+        log(f"[WARNING] {rep['alignment_check']['warning']}")
     for a in atlases:
         if a == tp.ATLAS:
             if seg_bc is None:
@@ -408,17 +418,84 @@ def _anatomy_guided(name, At, lab, s_of, seg, template_dir, vs, rep, log) -> np.
     return final
 
 
+def alignment_check(warp, quality: dict, seg_bc, affine, template_directory=None, log=lambda m: None) -> dict:
+    """Is the subject really better aligned with the template after SyN than after the linear step?
+
+    With BrainChop's segmentation of this T1: mean overlap (Dice) of brain structures with the
+    template's own segmentation, which the registration never saw. Without it: the correlation
+    of the two images. ``warning`` is set when the nonlinear step did not help, when it folded,
+    or when the match is poor."""
+    r = {"folded_share": quality.get("folded_share")}
+    msg = None
+    if seg_bc is not None:
+        from . import t1_parcellation as tp
+        st, sa = tp.template_segmentation(template_directory, log=log)
+        st, a2 = np.asarray(st)[::2, ::2, ::2], sa @ np.diag([2.0, 2.0, 2.0, 1.0])
+        groups = [[c] for c in tp.SUBCORTICAL + tp.CEREBELLAR] + [
+            [tp.IDX[f"{s}-{n}"]] for n in ("Cerebral-White-Matter", "Lateral-Ventricle") for s in ("Left", "Right")] \
+            + [list(range(1, 35)), list(range(35, 69)), [tp.IDX["Brain-Stem"]]]
+        for key, lin in (("dice_linear", True), ("dice_nonlinear", False)):
+            m = warp.sample(seg_bc, affine, st.shape, a2, order=0, linear_only=lin)
+            d = []
+            for g in groups:
+                x, y = np.isin(m, g), np.isin(st, g)
+                if y.any():
+                    d.append(2 * (x & y).sum() / (x.sum() + y.sum()))
+            r[key] = round(float(np.mean(d)), 3)
+        r["measure"] = "overlap (Dice) of BrainChop structures with the template"
+        a, b, low = r["dice_linear"], r["dice_nonlinear"], 0.6
+        log(f"  alignment check: structures overlap {a:.2f} after the linear step, {b:.2f} after SyN")
+    else:
+        r["measure"] = "correlation with the template"
+        a, b, low = quality["affine_correlation"], quality["nonlinear_correlation"], 0.5
+    if b <= a:
+        msg = (f"the alignment to MNI is not better than a simple linear one ({r['measure']}: {a:.2f} linear, {b:.2f} "
+               "nonlinear): check the T1 figure before using atlas regions or MNI maps")
+    elif b < low:
+        msg = (f"the alignment to MNI is poor ({r['measure']}: {b:.2f}): check the T1 figure before using atlas "
+               "regions or MNI maps")
+    elif (r["folded_share"] or 0) > 0.01:
+        msg = f"the alignment to MNI folds in {100 * r['folded_share']:.1f}% of the space: check the T1 figure"
+    if msg:
+        r["warning"] = msg
+    return r
+
+
 def save_warp(warp, path) -> None:
     """The template → T1 mapping (for later steps that place other template-space data, e.g.
     the cerebellar tract atlas)."""
-    np.savez_compressed(str(path), affine_T=warp.affine_T, disp=np.asarray(warp.disp, np.float32),
-                        grid_affine=warp.grid_affine)
+    A, u, v = warp.grid_affine, warp.disp, warp.inv_disp
+    # a 1 mm field is stored at 2 mm (SyN's fields are smooth: mean change 0.03 mm, at most 0.3 mm
+    # on ds001226 CON01), in half precision: 7 MB instead of 110 MB per scan
+    if v is not None and np.sqrt((A[:3, :3] ** 2).sum(0)).max() < 1.25:
+        A, u, v = A @ np.diag([2.0, 2.0, 2.0, 1.0]), u[:, ::2, ::2, ::2], v[:, ::2, ::2, ::2]
+    extra = {} if v is None else {"inv_disp": np.asarray(v, np.float16)}
+    np.savez_compressed(str(path), affine_T=warp.affine_T, grid_affine=A,
+                        disp=np.asarray(u, np.float32 if v is None else np.float16), **extra)
+
+
+def aligned_with_old_method(t1_dir) -> bool:
+    """True for a T1 folder made before 0.35.0 (demons instead of FastWarp)."""
+    try:
+        reg = json.loads((Path(t1_dir) / "t1.json").read_text(encoding="utf-8")).get("registration") or {}
+    except (OSError, ValueError):
+        return False
+    q = reg.get("pass2") or reg.get("pass1") or {}
+    return bool(q) and not q.get("method")
+
+
+def atlases_in(t1_dir) -> tuple:
+    """The parcellations a T1 folder holds (dk-t1 when there is none)."""
+    n = len("T1w_atlas-")
+    return tuple(f.name[n:-len(".nii.gz")] for f in sorted(Path(t1_dir).glob("T1w_atlas-*.nii.gz"))
+                 if not f.name.endswith("_space-dwi.nii.gz")) or ("dk-t1",)
 
 
 def load_warp(path):
     from .nonlinear import Warp
     z = np.load(str(path))
-    return Warp(z["affine_T"], z["disp"].astype(np.float64), z["grid_affine"], [])
+    return Warp(z["affine_T"], z["disp"].astype(np.float32), z["grid_affine"], [],
+                z["inv_disp"].astype(np.float32) if "inv_disp" in z.files else None)
 
 
 def load_t1_result(out_dir, atlases, subcortex="tian-s1", cerebellum="suit", atlas_directory=None) -> T1Result:

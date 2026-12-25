@@ -35,6 +35,11 @@ GOALS = {
         title="Map connections between brain regions (connectome)",
         text="How strongly each pair of brain regions is connected, and network measures such as efficiency.",
         example="Is the brain network less efficient in this disease?"),
+    "regions": dict(
+        title="Compare brain regions (no T1 needed)",
+        text="The average FA, MD and other values in 32 regions such as the thalamus or hippocampus, found on "
+             "the diffusion scan itself.",
+        example="Is diffusion in the thalamus different in patients?"),
     "cerebellum": dict(
         title="Study the cerebellum",
         text="Cerebellar lobules and nuclei, the cerebellar tracts, and cerebellum–cerebrum connections.",
@@ -91,6 +96,9 @@ STEPS = {
     "tractometry": ("Measure", "Tract profiles",
                     "Measures FA, MD and the other maps at 100 points along each tract, ready to compare between "
                     "people.", "profile plots and tables", "QA report → Tract profiles", 2),
+    "regions": ("Measure", "Brain regions without a T1 (SynthSeg)",
+                "A trained network finds 32 brain regions on the b = 0 image, and the maps are averaged in each one.",
+                "a table of regions and values", "QA report → Brain regions", 2),
     "connectome": ("Measure", "Structural connectome",
                    "Tracks between brain regions using the anatomy from the T1, then counts the connections "
                    "between every pair of regions.", "connectivity matrices, network measures",
@@ -170,7 +178,7 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
         S.append(_step("bias", True, "Cheap and helps the brain mask."))
 
     # models
-    tissue = "tissue" in goals or "tracts" in goals
+    tissue = bool({"tissue", "tracts", "regions"} & goals)
     S.append(_step("micro_dti", True, "The standard maps everyone reports; also used to check the other steps."))
     if tissue:
         S.append(_step("micro_fwdti", not quick,
@@ -211,6 +219,13 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
                    "Skipped in a quick look." if quick and "tracts" in goals else "Needs TractSeg." if "tracts" in goals
                    else "Not needed for your questions."))
 
+    ss_ok = bool(installed.get("synthseg"))
+    S.append(_step("regions", "regions" in goals and ss_ok, "You asked for averages in brain regions.",
+                   "SynthSeg is not installed: Models tab → synthseg → Install." if "regions" in goals else
+                   "Not needed for your questions."))
+    if "regions" in goals and not ss_ok:
+        warn.append("Install SynthSeg in the Models tab to get averages in brain regions.")
+
     # connectome and cerebellum
     S.append(_step("connectome", want_conn and angular,
                    "Builds the network" + (" using the anatomy from your T1." if t1 else
@@ -237,7 +252,7 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
         "csd": on["csd"], "gqi": on["gqi"], "track": (100000 if thorough else 30000 if quick else 50000) if on["track_on"] else 0,
         "tractseg": on["tractseg"], "autotrack": False, "tractometry": on["tractometry"], "markov": False,
         "markov_connectome": False, "autotrack_tracts": "", "connectome": on["connectome"], "surface_cortex": False,
-        "t1_guided": on["t1_guided"], "cerebellum": on["cerebellum"],
+        "t1_guided": on["t1_guided"], "cerebellum": on["cerebellum"], "regions": on["regions"],
         "micro_dti": True, "micro_dki": on["micro_dki"], "micro_fwdti": on["micro_fwdti"], "micro_noddi": on["micro_noddi"],
         "connectome_atlases": "schaefer-100-7" if quick else "schaefer-100-7,schaefer-400-7" + (",dk-t1" if on["t1_guided"] else ""),
         "connectome_streamlines": 50000 if quick else 200000 if thorough else 100000,
@@ -250,6 +265,7 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
         for key, mod, par in (("csd", "fod.msmt_csd", {}), ("gqi", "odf.gqi", {}),
                               ("track_on", "track.deterministic", {"streamlines": options["track"]}),
                               ("tractseg", "bundles.tractseg", {}), ("tractometry", "tractometry", {}),
+                              ("regions", "regions.synthseg", {}),
                               ("connectome", "connectome.act", {}), ("cerebellum", "cerebellum", {})):
             if on.get(key):
                 steps.append({"module": mod, "params": par})
@@ -259,7 +275,7 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
     # the "simple options" checkboxes of the GUI, for "adjust these options"
     checks = {k: on.get(k, False) for k in ("denoise", "degibbs_auto", "bias", "micro_dti", "micro_dki", "micro_fwdti",
                                             "micro_noddi", "csd", "gqi", "track_on", "tractseg", "tractometry",
-                                            "connectome", "t1_guided", "cerebellum")}
+                                            "connectome", "t1_guided", "cerebellum", "regions")}
     checks.update(fix_gradients=True, use_gpu=True, autotrack=False, markov=False, markov_connectome=False,
                   surface_cortex=False)
     minutes = sum(s["minutes"] for s in S)

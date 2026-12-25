@@ -314,9 +314,17 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
             for k, v in names.items():
                 if a.startswith(k) and v not in an:
                     an.append(v)
-        s = ("The T1-weighted image was segmented into five tissue types and parcellated with the BrainChop "
-             "networks [@brainchop], registered to the diffusion data (affine and deformable steps with a Greedy-style "
-             "optimiser [@greedy]). " if str(cc.get("route", "")).startswith("T1") else "")
+        rg = cc.get("registration", {})
+        q = rg.get("pass2") or rg
+        fw = str(q.get("method", "")).startswith("FastWarp")
+        bcs = " [@brainchop]"
+        s = (("The T1-weighted image was aligned to the ICBM 2009b template with rigid, affine and symmetric "
+              f"diffeomorphic (SyN [@syn]) registration in FastWarp {q.get('version', '')} [@fastwarp]. " if fw else
+              "The T1-weighted image was aligned to the ICBM 2009b template (affine, then demons). ")
+             + "It was segmented into five tissue types and rigidly aligned to the diffusion data"
+             + (f"; the Desikan–Killiany regions came from the subject's own T1 (BrainChop{bcs})"
+                if any(a.startswith("dk") for a in atl) else "") + ". "
+             if str(cc.get("route", "")).startswith("T1") else "")
         s += (f"Anatomically constrained [@act] probabilistic tractography (second-order integration over FOD "
               f"samples, iFOD1-style [@ifod1]; step {_n(par.get('step_mm'), 2)} mm, angle {_n(par.get('angle_deg'), 1)}°, "
               f"FOD cutoff {_n(par.get('cutoff'), 2)}, length {par.get('length_mm', ['?', '?'])[0]}–"
@@ -332,6 +340,15 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
         con.append("Global measures (density, characteristic path length, global efficiency, clustering, "
                    "modularity) were computed on the weighted connectomes [@rubinov].")
     S.append(("Structural connectome", con))
+
+    # --- regions from the b0
+    rg = _load(st.get("regions", {}).get("summary"), out_dir)
+    if rg:
+        S.append(("Brain regions", [
+            f"{rg.get('regions', 32)} brain regions were labelled on the mean b = 0 image, without a T1-weighted image, with the "
+            "SynthSeg 2.0 network [@synthseg]. Each diffusion measure was averaged over the voxels of a region "
+            f"(regions with fewer than {rg.get('min_voxels', 10)} voxels were left out). Region volumes were not analysed, because "
+            "volumes from a b = 0 image are biased."]))
 
     # --- cerebellum
     ce = _load(st.get("cerebellum", {}).get("summary"), out_dir)

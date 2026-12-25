@@ -15,7 +15,7 @@
 #
 # Options (Terminal):  --with-3d                  also install the 3D figure tools (dmri-view, ~300 MB)
 #                      --no-gpu                   do not install PyTorch (GPU acceleration on Apple Silicon)
-#                      --python /path/to/python3  use this Python (3.10 or newer)
+#                      --python /path/to/python3  use this Python (3.11 or newer)
 #                      --weights /path/to/best_weights_ep220.npz   TractSeg weights already downloaded
 
 set -u
@@ -53,7 +53,7 @@ IS_MAC=0; [ "$(uname)" = "Darwin" ] && IS_MAC=1
 
 echo "dmriplat $VERSION installer — $(date)"
 
-# ---------------------------------------------------------------- 1. a Python ≥ 3.10
+# ---------------------------------------------------------------- 1. a Python ≥ 3.11
 # A dmriplat server that is still running keeps serving the old version: stop it first
 # (only if no job is running; a running job is never cancelled by the installer).
 if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:8765/api/status"; then
@@ -64,21 +64,21 @@ if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:8765/api/status"; then
   esac
 fi
 
-say "1/6  Looking for Python 3.10 or newer"
-# prints "<rank> <path>": 3.10–3.13 preferred (ONNX Runtime has Mac wheels for them), newer allowed
+say "1/6  Looking for Python 3.11 or newer"
+# prints "<rank> <path>": 3.11–3.13 preferred (ONNX Runtime has Mac wheels for them), newer allowed
 py_rank() {
   "$1" -c 'import sys, venv
 v = sys.version_info[:2]
-if v < (3, 10): sys.exit(1)
+if v < (3, 11): sys.exit(1)
 print((2 if v <= (3, 13) else 1) * 100 + v[1])' 2>/dev/null
 }
 if [ -n "$PY" ]; then
-  py_rank "$PY" >/dev/null || fail "$PY is not Python 3.10 or newer"
+  py_rank "$PY" >/dev/null || fail "$PY is not Python 3.11 or newer"
 else
   CANDS="$(command -v python3 2>/dev/null)"
   command -v conda >/dev/null 2>&1 && CANDS="$CANDS
 $(conda info --base 2>/dev/null)/bin/python3"
-  for v in 3.13 3.12 3.11 3.10 3.14; do CANDS="$CANDS
+  for v in 3.13 3.12 3.11 3.14; do CANDS="$CANDS
 /Library/Frameworks/Python.framework/Versions/$v/bin/python3
 /opt/homebrew/bin/python$v
 /usr/local/bin/python$v"; done
@@ -102,11 +102,11 @@ EOF
 fi
 if [ -z "$PY" ]; then
   echo
-  echo "No Python 3.10+ found. Install one, then run this installer again:"
+  echo "No Python 3.11+ found. Install one, then run this installer again:"
   echo "  • https://www.python.org/downloads/macos/  (the 'macOS 64-bit universal2 installer'), or"
   echo "  • Homebrew:  brew install python@3.12"
   [ "$IS_MAC" = 1 ] && open "https://www.python.org/downloads/macos/" 2>/dev/null
-  fail "Python 3.10 or newer is required"
+  fail "Python 3.11 or newer is required"
 fi
 echo "using $PY ($("$PY" -c 'import sys; print(sys.version.split()[0])'))"
 
@@ -148,7 +148,7 @@ if ! "$VENV/bin/python" -m pip install "${WHEEL}[$EXTRAS]" >> "$LOG" 2>&1; then
   esac
   if ! "$VENV/bin/python" -m pip install "${WHEEL}[$EXTRAS]" >> "$LOG" 2>&1; then
     warn "the optional parts ($EXTRAS) could not be installed with this Python; installing the core only"
-    warn "(TractSeg needs ONNX Runtime: use Python 3.10–3.13 with --python to get it)"
+    warn "(TractSeg needs ONNX Runtime: use Python 3.11–3.13 with --python to get it)"
     "$VENV/bin/python" -m pip install "$WHEEL" >> "$LOG" 2>&1 || fail "the dependencies could not be installed (are you online?)"
   fi
 fi
@@ -174,7 +174,7 @@ if "$VENV/bin/python" -c "import onnxruntime" >/dev/null 2>&1; then
 fi
 "$VENV/bin/dmri-models" install all 2>&1 | tee -a "$LOG" | grep -E "installed in|warning|error" | tail -6
 echo "(anything not installed now can be installed later from the GUI's Models tab)"
-# optional fast registration (Greedy, Apache-2.0; prebuilt for Apple Silicon and Intel)
+# optional fast registration (Greedy, Apache-2.0: T1 to diffusion alignment; prebuilt for Apple Silicon and Intel)
 if "$VENV/bin/python" -m pip install "picsl_greedy>=1.4" >> "$LOG" 2>&1; then
   echo "  fast registration (Greedy) installed"
 else
