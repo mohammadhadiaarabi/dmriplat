@@ -74,8 +74,9 @@ def _join(items):
 
 
 def _shells_text(shells) -> tuple[str, list]:
-    dw = [s for s in shells if s.get("b", 0) > 0]
-    b0 = sum(s["count"] for s in shells if s.get("b", 0) <= 0)
+    # some scanners write b = 1 or 5 for the b = 0 volumes; up to 50 is b = 0 everywhere in dmriplat
+    dw = [s for s in shells if s.get("b", 0) > 50]
+    b0 = sum(s["count"] for s in shells if s.get("b", 0) <= 50)
     parts = [f"b = {_n(s['b'], 0)} s/mm² ({s['count']} directions)" for s in dw]
     txt = (", ".join(parts[:-1]) + " and " + parts[-1]) if len(parts) > 1 else (parts[0] if parts else "")
     return f"{txt}, with {b0} b = 0 volume{'s' if b0 != 1 else ''}", [s["b"] for s in dw]
@@ -110,6 +111,8 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
             s += (f" The phase-encoding direction was {acq['phase_encoding_label']}"
                   + (f" and the total readout time {_n(acq['total_readout_time_s'] * 1000, 1)} ms"
                      if acq.get("total_readout_time_s") else "") + ".")
+        if meta.get("ConversionSoftware") == "dcm2niix":
+            s += f" DICOM images were converted to NIfTI with dcm2niix {meta.get('ConversionSoftwareVersion', '')}".rstrip() + " [@dcm2niix]."
         data.append(s)
     sdc_rep = _load(st.get("sdc", {}).get("report"), out_dir)
     if sdc_rep.get("reference", "").startswith("reverse"):

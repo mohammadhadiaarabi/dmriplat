@@ -84,6 +84,8 @@ CITATIONS = {
     "dki": "Jensen JH, Helpern JA, Ramani A, Lu H, Kaczynski K. Diffusional kurtosis imaging: the "
            "quantification of non-gaussian water diffusion by means of magnetic resonance imaging. Magn "
            "Reson Med. 2005;53:1432-1440. doi:10.1002/mrm.20508",
+    "dcm2niix": "Li X, Morgan PS, Ashburner J, Smith J, Rorden C. The first step for neuroimaging data analysis: DICOM to "
+                "NIfTI conversion. J Neurosci Methods. 2016;264:47-56. doi:10.1016/j.jneumeth.2016.03.001",
     "dki_tabesh": "Tabesh A, Jensen JH, Ardekani BA, Helpern JA. Estimation of tensors and tensor-derived "
                   "measures in diffusional kurtosis imaging. Magn Reson Med. 2011;65:823-836. doi:10.1002/mrm.22655",
     "mk_curve": "Zhang F, Ning L, O'Donnell LJ, Pasternak O. MK-curve - Characterizing the relation between mean "

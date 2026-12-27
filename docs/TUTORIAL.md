@@ -540,7 +540,25 @@ you like. Correct p for the number of tests first. (The numbers in this small ta
 
 ## 11. Analyse your own data
 
-### What files you need
+### Files from the scanner (DICOM)
+
+You do not need to convert anything. Unzip the folder if it is a `.zip`, then:
+
+1. **+ Add**, type a **Subject ID** such as `sub-01`. Do not use the person's name.
+2. **Folder (auto-detect)** → **Browse…** → choose the folder of **one person** → **Auto-detect files**.
+3. dmriplat converts the files (this can take some minutes) and shows what it chose: the diffusion scan, the
+   reverse scan and the T1. **Read the yellow notes and check the choice.**
+4. **Save**, then follow sections 5–7.
+
+![A DICOM folder, converted, with the chosen scans](images/tutorial/20_dicom.png)
+
+Your DICOM files are not changed. Names, dates and hospital details are not copied, but the T1 still shows the
+face: follow the rules of your hospital before you share it.
+
+**Do you need BIDS?** dmriplat does not. If you want to open the scans in other programs or share them, click
+**Overview → Save as BIDS…** and choose one study folder for all people.
+
+### Or NIfTI files: what you need
 
 | File | Needed? | Notes |
 |---|---|---|
@@ -551,8 +569,7 @@ you like. Correct p for the number of tests first. (The numbers in this small ta
 | B0 field map | alternative to the above | `*_phasediff`, `*_phase1` or `*_fieldmap` |
 | T1-weighted image | recommended | needed for the connectome and the cerebellum; allows distortion correction without the above (Synb0) |
 
-From DICOM, convert with [dcm2niix](https://github.com/rordenlab/dcm2niix): it writes the NIfTI,
-`.bval`, `.bvec` and `.json`. Your folder does **not** need to follow BIDS.
+Your folder does **not** need to follow BIDS.
 
 ### Add the subject
 

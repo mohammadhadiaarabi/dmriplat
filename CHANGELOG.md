@@ -2,6 +2,28 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.38.0
+
+Save scans as a BIDS dataset.
+
+- **Overview → Save as BIDS…** (or the box in **+ Add**) copies the original diffusion scan, reverse scan, field map and T1 of a person into a BIDS dataset, for other programs (QSIPrep, micapipe) or OpenNeuro. It works for DICOM and NIfTI scans. On the command line: `dmri-dicom … --bids my_study --subject 01`.
+- People and visits are added to the same dataset; nothing that is already there is overwritten.
+- Checked with the official BIDS validator on four people: no errors.
+- The T1 still shows the face: remove it before you share data. dmriplat does not do this.
+- Fixed: **Edit…** kept no notes about a scan, and could show the DICOM table of another person.
+
+## 0.37.0
+
+DICOM import: use the scanner's files directly. (Not released separately: part of 0.38.0.)
+
+- **+ Add → Folder → Auto-detect files now also reads DICOM folders.** dmriplat converts them with dcm2niix (installed with dmriplat, run as a separate program), chooses the diffusion scan, the reverse scan, the T1 or the field map, and shows its choice with notes to check before you save. Also `dmri-dicom` on the command line.
+- The DICOM files are only read. The converted copy has no names, IDs, dates, scan times, hospital or scanner numbers. It is not a full anonymisation: a T1 shows the face.
+- Philips and UIH scanners do not say whether phase encoding is AP or PA. It is read from the series name when possible, with a note; otherwise dmriplat asks for it.
+- Several exams in one folder are kept apart. Shells saved as separate series are not joined yet.
+- Checked on public test scans of Siemens XA30, GE, Philips and UIH: 21 images and their gradients identical to dcm2niix's own output.
+- The Methods text names dcm2niix when it made the conversion.
+- Fixed: when a scanner writes b = 1 or 5 for its b = 0 images, the Methods text called this a separate shell (“multi-shell”, “0 b = 0 volumes”). Only the text was wrong; the analysis already treated b ≤ 50 as b = 0.
+
 ## 0.36.0
 
 Repair of impossible kurtosis values, and the tutorial for the new alignment.

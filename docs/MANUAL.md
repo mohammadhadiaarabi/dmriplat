@@ -1396,6 +1396,66 @@ de-ringing 4 min, eddy 10 min, CSD 9 min, microstructure 3 min (mostly NODDI), T
 measured here (no GPU in the build machine): run `dmri-preproc` once with `--device cpu`
 and once with `--device auto` on your Mac to compare.
 
+## DICOM files from the scanner (`dmri-dicom`)
+
+In the app: **+ Add → Folder → Auto-detect files**. If the folder holds DICOM files, they are converted and the
+fields are filled. Check the choice, then **Save**. From the command line:
+
+```bash
+dmri-dicom /path/to/DICOM -o converted/sub-01
+```
+
+The conversion is made by [dcm2niix](https://github.com/rordenlab/dcm2niix) (Li et al. 2016), run as a separate
+program and installed with dmriplat. dmriplat then chooses, for each exam (one visit of one person):
+
+* **diffusion**: the original series with the most directions (at least 6). ADC, FA and trace images are ignored.
+* **reverse scan**: a similar EPI with the opposite phase encoding.
+* **T1**: a 3D T1; one without contrast agent and with the smallest voxels first.
+* **field map**: a phase difference with its two echo times, only when there is no reverse scan.
+
+Everything it found and chose is listed in the app and in `dicom_import.json`; the other image series are kept
+in `other/`, so you can choose another file yourself.
+
+* **The DICOM files are only read.** The copy is written to `dicom/<subject>` in the workspace. An earlier import is
+  never overwritten.
+* **Phase encoding.** Some scanners (Philips, UIH) give only the axis, not AP or PA. dmriplat then reads AP or PA
+  from the series name and says so. Without it, enter the direction yourself.
+* **Several series.** Shells saved as separate series are not joined: only the largest one is used, with a note.
+* **Personal data.** Names, IDs, dates, scan times, hospital and scanner numbers are not copied. **This is not full
+  anonymisation**: a T1 shows the face, and series names are kept. Follow your hospital's rules before you share files.
+* **Limits.** Zipped folders must be unzipped first.
+
+Tested with the public dcm2niix test scans of Siemens (XA30), GE, Philips and UIH scanners: all 21 converted
+images, with their gradient files, were identical to dcm2niix's own output.
+
+### Save as a BIDS dataset
+
+[BIDS](https://bids.neuroimaging.io) is a standard for the names and folders of scans. dmriplat does not need it, but
+other programs (QSIPrep, micapipe) and OpenNeuro do. In the app: **Overview → Save as BIDS…**, or tick the box in
+**+ Add**. It works for DICOM and for NIfTI scans. From the command line:
+
+```bash
+dmri-dicom /path/to/DICOM -o converted/sub-01 --bids my_study --subject 01 --session 01
+```
+
+| Scan | Name in the dataset |
+|---|---|
+| diffusion | `dwi/sub-01_dir-AP_dwi` with `.bval`, `.bvec`, `.json` |
+| reverse scan with b = 0 images only | `fmap/sub-01_dir-PA_epi`, with `IntendedFor` |
+| reverse scan with diffusion directions | `dwi/sub-01_dir-PA_dwi` |
+| field map | `fmap/sub-01_phasediff` and `_magnitude1` (or `_fieldmap` and `_magnitude`) |
+| T1 | `anat/sub-01_T1w` |
+
+* The first person creates the dataset (`dataset_description.json`, `README`, `participants.tsv`); choose the same folder
+  for the next ones. A person or visit that is already there is never overwritten.
+* The original scans are copied, not dmriplat's results. The image values do not change. Sidecars keep acquisition
+  settings only: no names, dates, hospital or scanner numbers.
+* **Before you share the data:** remove the face from the T1 (dmriplat does not do this), write the README and add the
+  authors.
+* Not included: fMRI and other scans, diffusion series that dmriplat did not choose, and age or sex.
+* Checked with the official BIDS validator on four people (Siemens, UIH and Philips scans, with a reverse scan, a field map or neither): no errors. It gives warnings
+  for missing details, such as authors, and hospital and scanner numbers, which are left out on purpose.
+
 ## Downloading open data (`dmri-fetch`)
 
 ```bash
@@ -1857,7 +1917,7 @@ On the import side:
   refused if its phase-encoding axis is more than 10° from the main one. Only the Jacobian method is implemented for
   applying the field (topup's least-squares restoration needs both polarities for every
   volume).
-* No DICOM import yet (dcm2niix-converted NIfTI is the expected input).
+* DICOM import: one series per scan is analysed; diffusion shells saved as separate series are not joined.
 * Denoising assumes magnitude data and Gaussian-like noise; Rician bias at very low SNR
   (high b-values) is not yet corrected. Partial-Fourier-aware de-ringing (Lee et al.
   2021) is a possible later addition.

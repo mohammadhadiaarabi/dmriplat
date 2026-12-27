@@ -218,6 +218,33 @@ def fetch_and_add(ws, req: dict, status_path: Path) -> None:
     threading.Thread(target=work, daemon=True).start()
 
 
+def free_subject_id(ws) -> str:
+    """sub-01, sub-02 …: the first one not in the workspace (a patient's name is never proposed)."""
+    have, n = set(ws.get()["subjects"]), 1
+    while f"sub-{n:02d}" in have:
+        n += 1
+    return f"sub-{n:02d}"
+
+
+def convert_dicom(ws, folder: str, sid: str) -> None:
+    """Convert a DICOM folder into <workspace>/dicom/<subject> in a thread; the state is polled by
+    the GUI (GET /api/dicom). Nothing is added to the workspace until the user presses Save."""
+    from ..dicom import DicomError, import_dicom
+    sid = re.sub(r"[^A-Za-z0-9_.-]", "_", sid or "").strip(".") or free_subject_id(ws)
+    state = ws.dicom = {"running": True, "id": sid, "log": []}
+
+    def work():
+        try:
+            r = import_dicom(folder, ws.root / "dicom" / sid, log=lambda m: state["log"].append(str(m)))
+            state.update(ok=True, **r)
+        except DicomError as exc:
+            state.update(ok=False, error=str(exc))
+        except Exception as exc:  # noqa: BLE001 - shown in the GUI
+            state.update(ok=False, error=f"The conversion failed ({type(exc).__name__}: {exc}).")
+        state["running"] = False
+    threading.Thread(target=work, daemon=True).start()
+
+
 def run_export(ws, req: dict, status_path: Path) -> None:
     """Export the study for analysis elsewhere (dmriplat.export) in a thread; progress in
     ``status_path`` (polled by the GUI)."""
@@ -734,6 +761,7 @@ def models_status() -> dict:
 
 
 # ----------------------------------------------------------------------------- HTTP
+BIDS_LOCK = threading.Lock()
 BRAIN_LOCK = threading.Lock()
 
 
@@ -819,6 +847,13 @@ class Handler(BaseHTTPRequestHandler):
             if parts[0] != "api":
                 return self._err(404, "not found")
             api = parts[1:]
+            if len(api) == 2 and api[0] == "bids":      # what the "Save as BIDS" window proposes
+                from ..bids import split_id
+                self.ws.subject(api[1])
+                sub, ses = split_id(api[1])
+                return self._json({"root": self.ws.get().get("bids_root") or str(self.ws.root / "bids"), "subject": sub, "session": ses})
+            if api == ["dicom"]:
+                return self._json(getattr(self.ws, "dicom", None) or {"running": False, "log": []})
             if api == ["fetch"]:
                 f = self.ws.root / "fetch_status.json"
                 return self._json(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"running": False, "log": []})
@@ -1133,6 +1168,28 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err(400, "dataset required")
                 fetch_and_add(self.ws, body, st)
                 return self._json({"started": True})
+            if api == ["bids"]:
+                from ..bids import BidsError, save_bids
+                if not str(body.get("root") or "").strip():
+                    return self._err(400, "Choose a folder for the BIDS dataset.")
+                if not BIDS_LOCK.acquire(blocking=False):
+                    return self._err(409, "A scan is already being saved in BIDS. Try again in a moment.")
+                try:
+                    r = save_bids(self.ws.subject(body["scan"]), body["root"], body.get("subject", ""), body.get("session", ""), log=_log)
+                    self.ws.update(lambda d: d.__setitem__("bids_root", r["root"]))
+                    return self._json(r)
+                except (BidsError, OSError) as exc:
+                    return self._err(400, str(exc))
+                finally:
+                    BIDS_LOCK.release()
+            if api == ["dicom"]:
+                if (getattr(self.ws, "dicom", None) or {}).get("running"):
+                    return self._err(409, "a DICOM folder is already being converted: wait until it is ready")
+                p = Path(body.get("folder", "")).expanduser()
+                if not p.is_dir():
+                    return self._err(400, "not a folder")
+                convert_dicom(self.ws, str(p), body.get("id", ""))
+                return self._json({"started": True, "id": self.ws.dicom["id"]})
             if api == ["autodetect"]:
                 p = Path(body.get("folder", "")).expanduser()
                 if not p.is_dir():
@@ -1144,6 +1201,9 @@ class Handler(BaseHTTPRequestHandler):
                     if fm:
                         det["fieldmap"] = str(fm["files"][0])
                         det["fieldmap_magnitude"] = str(fm["magnitude"]) if fm["magnitude"] else ""
+                if not det.get("dwi"):
+                    from ..dicom import has_dicom
+                    det["dicom"] = has_dicom(p)
                 return self._json(det)
             if api == ["workflow", "check"]:
                 from ..workflow import plan

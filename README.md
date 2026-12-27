@@ -124,7 +124,8 @@ open out/sub-CON01/QA_report.html
 
 Many subjects: `dmri-batch <BIDS folder> -o <output folder>` runs them in parallel and skips
 finished ones. Your own data needs no BIDS layout: any `.nii.gz` with its `.bval`/`.bvec`
-(and the dcm2niix `.json`, if you have it) works.
+(and the dcm2niix `.json`, if you have it) works. A folder of **DICOM** files works too: choose it in
+**+ Add**, or run `dmri-dicom <DICOM folder> -o <new folder>`. **Save as BIDS…** copies the scans into a BIDS dataset.
 
 ## Computer requirements
 

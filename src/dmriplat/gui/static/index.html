@@ -169,10 +169,11 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
 
 <div class="modal" id="mSubj"><div class="box">
   <h3 style="margin-top:0">Add subject</h3>
-  <p class="muted">Pick a folder to fill the fields automatically (any layout — BIDS not required), or choose each file.</p>
+  <p class="muted">Pick a folder: files from the scanner (DICOM) or NIfTI files, any layout (BIDS not required). The fields are filled automatically. Or choose each file.</p>
   <div class="field"><span>Subject ID</span><input type="text" id="fId" placeholder="e.g. sub-01"><span></span></div>
   <div class="field"><span>Folder (auto-detect)</span><input type="text" id="fFolder"><button class="b" data-browse="fFolder" data-dir="1">Browse…</button></div>
-  <div class="row"><button class="b" id="detect">Auto-detect files</button></div>
+  <div class="row"><button class="b" id="detect">Auto-detect files</button> <span class="muted" id="dcmMsg"></span></div>
+  <div id="dcmBox"></div>
   <div class="field"><span>Diffusion series *</span><input type="text" id="fDwi"><button class="b" data-browse="fDwi">…</button></div>
   <div class="field"><span>Reverse-PE b0</span><input type="text" id="fRev"><button class="b" data-browse="fRev">…</button></div>
   <div class="field"><span>T1-weighted</span><input type="text" id="fT1"><button class="b" data-browse="fT1">…</button></div>
@@ -195,8 +196,20 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
     <div class="row"><button class="b" id="fxGo">Download and add</button> <span class="muted" id="fxMsg"></span></div>
     <pre id="fxLog" class="muted" style="max-height:140px;overflow:auto;font-size:11px;white-space:pre-wrap"></pre>
   </details>
+  <label class="chk" style="display:block;margin-top:10px"><input type="checkbox" id="fBids"> Also save a copy as a BIDS dataset <span class="muted">(for other programs, or to share)</span></label>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="b" data-close>Cancel</button><button class="b primary" id="saveSubj">Save</button></div>
   <div id="subjErr" class="bad"></div>
+</div></div>
+
+<div class="modal" id="mBids"><div class="box">
+  <h3 style="margin-top:0">Save as BIDS</h3>
+  <p class="muted">BIDS is a standard way to name scans, used by many programs (QSIPrep, micapipe…) and by OpenNeuro. dmriplat copies the original scans of <b id="bdScan"></b> into a study folder. Choose the same folder for every person.</p>
+  <div class="field"><span>Study folder</span><input type="text" id="bdRoot"><button class="b" data-browse="bdRoot" data-dir="1">Browse…</button></div>
+  <div class="field"><span>Subject</span><input type="text" id="bdSub" placeholder="letters and digits, e.g. 01"><span></span></div>
+  <div class="field"><span>Session</span><input type="text" id="bdSes" placeholder="optional, e.g. 01: only if people are scanned more than once"><span></span></div>
+  <p class="warn" style="font-size:12px">Do not use a person's name. The T1 still shows the face: remove it before you share the data.</p>
+  <div id="bdMsg"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="b" data-close>Close</button><button class="b primary" id="bdGo">Save as BIDS</button></div>
 </div></div>
 
 <div class="modal" id="mBrowse"><div class="box">
@@ -713,6 +726,7 @@ function renderOverview() {
     <div class="card"><h3>${esc(SEL)}</h3><table>${inputs}</table>${s.notes ? `<p class="${/not used/.test(s.notes) ? 'warn' : 'muted'}" style="font-size:12px;overflow-wrap:anywhere">${esc(s.notes)}</p>` : ''}
       <div class="row" style="margin-top:10px"><button class="b primary" onclick="showTab('run')">Run pipeline…</button>
       <button class="b" onclick="editSubject()">Edit…</button>
+      <button class="b" onclick="openBids(SEL)">Save as BIDS…</button>
       <button class="b" onclick="delSubject()">Remove from workspace</button></div></div>
     <div class="card"><h3>Outputs</h3>${r.exists ? `<p class="muted" style="overflow-wrap:anywhere">${esc(r.out)}</p><table>${have.map(([k, n]) => `<tr><td>${k}</td><td class="${n ? 'ok' : 'muted'}">${n ? '✓ ' + n : '—'}</td></tr>`).join('')}</table>
       ${r.total_minutes ? `<p class="muted">Total ${r.total_minutes} min${r.peak_memory_gb ? ` · peak memory ${r.peak_memory_gb} GB` : ''}</p>` : ''}` : '<p class="muted">Not processed yet.</p>'}</div>
@@ -734,7 +748,7 @@ function microCard(m) {
 function editSubject() {
   const s = WS.subjects[SEL] || {};
   const map = {fId: 'id', fDwi: 'dwi', fRev: 'reverse', fT1: 't1', fFm: 'fieldmap', fFmm: 'fieldmap_magnitude', fFs: 'freesurfer', fBval: 'bval', fBvec: 'bvec', fJson: 'json', fPe: 'pe_dir', fRo: 'readout_time', fRpe: 'reverse_pe', fOut: 'out'};
-  $$('#mSubj input').forEach(i => i.value = '');
+  $$('#mSubj input').forEach(i => i.value = ''); $('#fBids').checked = false; dcmReset();
   Object.entries(map).forEach(([f, k]) => { $('#' + f).value = s[k] || ''; });
   $('#mSubj details').open = true; $('#subjErr').textContent = ''; $('#mSubj').classList.add('show');
 }
@@ -1460,7 +1474,7 @@ async function installModel(name, srcId) {
 
 // ------------------------------------------------------------------ add subject & file browser
 let browseTarget = null, browseDir = false;
-$('#addSubj').onclick = () => { $$('#mSubj input').forEach(i => i.value = ''); $('#subjErr').textContent = ''; $('#mSubj').classList.add('show'); };
+$('#addSubj').onclick = () => { $$('#mSubj input').forEach(i => i.value = ''); $('#subjErr').textContent = ''; $('#fBids').checked = false; dcmReset(); $('#mSubj').classList.add('show'); };
 $$('[data-close]').forEach(b => b.onclick = () => b.closest('.modal').classList.remove('show'));
 $$('[data-browse]').forEach(b => b.onclick = () => { browseTarget = b.dataset.browse; browseDir = !!b.dataset.dir; openBrowse($('#' + browseTarget).value || ''); });
 async function openBrowse(p) {
@@ -1472,20 +1486,71 @@ async function openBrowse(p) {
 }
 $('#bUp').onclick = () => openBrowse($('#bUp').dataset.p); $('#bGo').onclick = () => openBrowse($('#bPath').value);
 $('#bPick').onclick = () => { $('#' + browseTarget).value = $('#bPath').value; $('#mBrowse').classList.remove('show'); };
+// DICOM: converted by the server into the workspace, then the fields are filled for the user to check
+let DCM = null;
+function dcmReset() { DCM = null; $('#dcmBox').innerHTML = ''; $('#dcmMsg').textContent = ''; }
+const DCM_ROLE = {dwi: 'diffusion', reverse: 'reverse scan', t1: 'T1', fieldmap: 'field map', magnitude: 'field-map magnitude'};
+async function dcmPoll() {
+  let r;
+  try { r = await api('/api/dicom'); } catch (e) { $('#dcmMsg').textContent = ''; $('#subjErr').textContent = e.message; $('#detect').disabled = false; return; }
+  if (r.running) { $('#dcmMsg').textContent = r.log[r.log.length - 1] || 'converting…'; setTimeout(dcmPoll, 800); return; }
+  $('#detect').disabled = false; $('#dcmMsg').textContent = '';
+  if (!r.ok) { $('#subjErr').textContent = r.error || 'The conversion failed.'; return; }
+  DCM = r.exams.filter(e => e.files.dwi);
+  dcmShow(0);
+}
+function dcmShow(i) {
+  const e = DCM[i], f = e.files, used = e.series.filter(s => s.used_as), rest = e.series.filter(s => !s.used_as);
+  $('#fDwi').value = f.dwi || ''; $('#fRev').value = f.reverse || ''; $('#fT1').value = f.t1 || '';
+  $('#fFm').value = f.fieldmap || ''; $('#fFmm').value = f.fieldmap_magnitude || '';
+  const row = s => `<tr><td>${esc(DCM_ROLE[s.used_as] || 'not used')}</td><td>${s.series}</td><td style="overflow-wrap:anywhere">${esc(s.name)}</td><td>${s.volumes}</td><td>${s.directions || ''}</td></tr>`;
+  const head = '<tr><th>used as</th><th>series</th><th>name</th><th>volumes</th><th>directions</th></tr>';
+  $('#dcmBox').innerHTML = `<div class="card" style="margin:8px 0"><b>Converted from DICOM.</b> <span class="muted">Your DICOM files were not changed. Check the choice, then press Save.</span>
+    ${DCM.length > 1 ? `<p class="warn">This folder holds ${DCM.length} exams with diffusion images: different visits or different people. Choose one; for the others, use <b>+ Add</b> again.
+      <select id="dcmExam">${DCM.map((x, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>exam ${x.exam}: ${esc(x.series.find(s => s.used_as === 'dwi').name)}, ${x.series.find(s => s.used_as === 'dwi').directions} directions</option>`).join('')}</select></p>` : ''}
+    <table>${head}${used.map(row).join('')}</table>
+    ${e.notes.length ? `<ul class="warn" style="font-size:12px;margin:6px 0">${e.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    ${rest.length ? `<details><summary class="muted">${rest.length} other series</summary><table>${head}${rest.map(row).join('')}</table></details>` : ''}</div>`;
+  if (DCM.length > 1) $('#dcmExam').onchange = ev => dcmShow(+ev.target.value);
+}
 $('#detect').onclick = async () => {
+  dcmReset(); $('#subjErr').textContent = '';
   try { const r = await post('/api/autodetect', {folder: $('#fFolder').value});
+    if (r.dicom) {
+      const s = await post('/api/dicom', {folder: $('#fFolder').value, id: $('#fId').value});
+      if (!$('#fId').value) $('#fId').value = s.id;
+      $('#detect').disabled = true; $('#dcmMsg').textContent = 'DICOM files found, converting…'; dcmPoll(); return;
+    }
     $('#fDwi').value = r.dwi || ''; $('#fRev').value = r.reverse || ''; $('#fT1').value = r.t1 || '';
     $('#fFm').value = r.fieldmap || ''; $('#fFmm').value = r.fieldmap_magnitude || ''; $('#fFs').value = r.freesurfer || '';
     if (!$('#fId').value) { const m = (r.dwi || '').match(/sub-[A-Za-z0-9]+/); if (m) $('#fId').value = m[0]; }
-    $('#subjErr').textContent = r.dwi ? '' : 'No diffusion series with .bval found.';
+    $('#subjErr').textContent = r.dwi ? '' : 'No diffusion series found in this folder: no DICOM files, and no NIfTI file with a .bval beside it. If the scan is in a .zip file, unzip it first.';
   } catch (e) { $('#subjErr').textContent = e.message; }
 };
 $('#saveSubj').onclick = async () => {
   const body = {id: $('#fId').value, dwi: $('#fDwi').value, reverse: $('#fRev').value, t1: $('#fT1').value,
     fieldmap: $('#fFm').value, fieldmap_magnitude: $('#fFmm').value, freesurfer: $('#fFs').value, bval: $('#fBval').value,
-    bvec: $('#fBvec').value, json: $('#fJson').value, pe_dir: $('#fPe').value, readout_time: $('#fRo').value, reverse_pe: $('#fRpe').value, out: $('#fOut').value};
-  try { const r = await post('/api/subjects', body); $('#mSubj').classList.remove('show'); await refreshSubjects(); selectSubject(r.id); }
+    bvec: $('#fBvec').value, json: $('#fJson').value, pe_dir: $('#fPe').value, readout_time: $('#fRo').value, reverse_pe: $('#fRpe').value, out: $('#fOut').value,
+    notes: DCM ? 'Converted from DICOM. ' + (DCM.find(e => e.files.dwi === $('#fDwi').value) || {notes: []}).notes.join(' ')
+      : ((WS.subjects[$('#fId').value] || {}).dwi === $('#fDwi').value ? (WS.subjects[$('#fId').value].notes || '') : '')};
+  try { const r = await post('/api/subjects', body); const bids = $('#fBids').checked; $('#mSubj').classList.remove('show'); await refreshSubjects(); selectSubject(r.id); if (bids) openBids(r.id); }
   catch (e) { $('#subjErr').textContent = e.message; }
+};
+
+let BIDS_SCAN = null;
+async function openBids(id) {
+  BIDS_SCAN = id; $('#bdMsg').textContent = ''; $('#bdScan').textContent = id; $('#bdGo').disabled = false;
+  try { const d = await api('/api/bids/' + encodeURIComponent(id)); $('#bdRoot').value = d.root; $('#bdSub').value = d.subject; $('#bdSes').value = d.session; }
+  catch (e) { $('#bdMsg').innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
+  $('#mBids').classList.add('show');
+}
+$('#bdGo').onclick = async () => {
+  $('#bdGo').disabled = true; $('#bdMsg').innerHTML = '<p class="muted">Copying the scans…</p>';
+  try { const r = await post('/api/bids', {scan: BIDS_SCAN, root: $('#bdRoot').value, subject: $('#bdSub').value, session: $('#bdSes').value});
+    $('#bdMsg').innerHTML = `<p class="good">✓ Saved ${esc(r.subject)}${r.session ? ' ' + esc(r.session) : ''} in ${esc(r.root)}</p>
+      <ul class="muted" style="font-size:12px;max-height:150px;overflow:auto">${r.files.filter(f => f.endsWith('.nii.gz')).map(f => `<li>${esc(baseName(f))}</li>`).join('')}</ul>
+      ${r.notes.map(n => `<p class="warn" style="font-size:12px">${esc(n)}</p>`).join('')}`; }
+  catch (e) { $('#bdMsg').innerHTML = `<p class="bad">${esc(e.message)}</p>`; $('#bdGo').disabled = false; }
 };
 
 $('#quitBtn').onclick = async () => {

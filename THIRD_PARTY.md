@@ -16,6 +16,7 @@ licences. `dmri-models` writes each one's notice next to the downloaded files
 | matplotlib | figures | PSF-based (matplotlib licence) |
 | threadpoolctl, psutil | thread and memory control | BSD-3-Clause |
 | fastwarp | alignment to the MNI template (rigid, affine, SyN) | Apache-2.0 (includes ports of ITK and ANTs code, Apache-2.0) |
+| dcm2niix | DICOM to NIfTI conversion (run as a separate program) | BSD-2-Clause; parts public domain, MIT, BSD, zlib and JasPer licences |
 | onnx, onnxruntime (optional) | running the TractSeg / Synb0 / SynthSeg networks | Apache-2.0 / MIT |
 | picsl_greedy (optional) | fast rigid registration (Greedy) | Apache-2.0 (Greedy, ITK, VTK: BSD-style) |
 | brainchop (optional) | T1 parcellation network runner | MIT |
