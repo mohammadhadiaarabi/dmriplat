@@ -202,6 +202,8 @@ STEPS = {
                 "streamlines (a model of white-matter pathways, not of individual axons).",
     "tractseg": "TractSeg: a neural network that outlines 72 named white-matter bundles directly from the fibre directions.",
     "autotrack": "AutoTrack: tracks named bundles guided by a population tractography atlas.",
+    "clusters": "Fibre clusters: a network (TractCloud) names every streamline of the whole-brain tractogram, giving 42 "
+                "tracts. Eight of them are superficial white matter: short fibres just under the cortex that join nearby gyri.",
     "tractometry": "Tract profiles: samples every microstructure map at 100 points along each bundle, so bundles can be "
                    "compared along their length between subjects or groups.",
     "markov": "Markov tractography: computes bundle densities exactly as the probabilities of a random walk on the fibre "

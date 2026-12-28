@@ -38,6 +38,13 @@ CITATIONS = {
     "synthseg": "Billot B, Greve DN, Puonti O, Thielscher A, Van Leemput K, Fischl B, Dalca AV, Iglesias JE. SynthSeg: "
                 "segmentation of brain MRI scans of any contrast and resolution without retraining. Med Image Anal. "
                 "2023;86:102789. doi:10.1016/j.media.2023.102789",
+    "tractcloud": "Xue T, Chen Y, Zhang C, Golby AJ, Makris N, Rathi Y, Cai W, Zhang F, O'Donnell LJ. TractCloud: "
+                  "registration-free tractography parcellation with a novel local-global streamline point cloud "
+                  "representation. In: MICCAI 2023. Lect Notes Comput Sci. 2023:409-419. "
+                  "doi:10.1007/978-3-031-43993-3_40",
+    "org_atlas": "Zhang F, Wu Y, Norton I, Rigolo L, Rathi Y, Makris N, O'Donnell LJ. An anatomically curated fiber "
+                 "clustering white matter atlas for consistent white matter tract parcellation across the lifespan. "
+                 "NeuroImage. 2018;179:429-447. doi:10.1016/j.neuroimage.2018.06.027",
     "syn_sdc": "Wang S, Peterson DJ, Gatenby JC, Li W, Grabowski TJ, Madhyastha TM. Evaluation of "
                "field map and nonlinear registration methods for correction of susceptibility "
                "artifacts in diffusion MRI. Front Neuroinform. 2017;11:17. "

@@ -544,6 +544,19 @@ def m_cerebellum(ctx, atlases, tracts, cerebral_atlas):
     return {"cerebellum": str(ctx.out / "CEREBELLUM")}
 
 
+# ----------------------------------------------------------------------------- fibre clusters
+@module("bundles.clusters", "bundles", "fibre clusters: 42 named tracts with superficial white matter (TractCloud)",
+        requires=("tractogram|connectome", "fa"), optional=("md", "micro"), provides=("clusters",), stage="post",
+        params={"min_length": Param(40.0, "leave out shorter streamlines (mm; 40 as in the atlas)", kind="float")})
+def m_clusters(ctx, min_length):
+    """Every streamline of the whole-brain tractogram sorted into the tracts of the ORG atlas (Xue 2023),
+    left and right, with the average of each map. Uses the connectome's tractogram when there is one."""
+    from ..fibre_clusters import cluster_scan
+    tck = None if ctx.has("connectome") else ctx.art["tractogram"]
+    ctx.steps["clusters"] = cluster_scan(ctx.out, ctx.art["fa"], tck, log=ctx.log, min_length=min_length)
+    return {"clusters": str(ctx.out / "FIBRE_CLUSTERS")}
+
+
 # ----------------------------------------------------------------------------- regions without a T1
 @module("regions.synthseg", "model", "brain regions from the b0 image, no T1 needed (SynthSeg)",
         requires=("preprocessed", "mask"), optional=("fa", "md"), provides=("regions",), stage="post", params={})

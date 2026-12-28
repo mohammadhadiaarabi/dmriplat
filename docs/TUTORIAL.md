@@ -10,7 +10,7 @@ You do not need to know diffusion MRI or programming.
 
 Every number and picture below comes from really doing these steps. The images were cleaned and the
 tracts found with dmriplat 0.33; the brain network, the brain regions and the export were done again
-with 0.35, which aligns the brain to the standard (MNI) space much better. Yours should be very close,
+with 0.35, which aligns the brain to the standard (MNI) space much better. Section 8.2 is new in 0.39. Yours should be very close,
 but small differences between computers are normal.
 
 > **You already used dmriplat 0.34 or older?** Process your scans again before you compare networks,
@@ -341,6 +341,40 @@ in the subject's folder; the averages are also in the exported tables (section 9
 - With a T1, the network step gives finer regions (section 8).
 - Ignore NDI and ODI in the ventricles: they describe nerve fibres, and there are none in fluid.
 - For research only, not for clinical use (licence of the SynthSeg model).
+
+### 8.2 Sort all fibres, with superficial white matter
+
+TractSeg shows the large, deep tracts. Just under the cortex there are also short fibres that join
+neighbouring folds of the brain: the **superficial white matter**. This step gives every fibre pathway
+(streamline) of the brain the name of its tract: 42 tracts, eight of them superficial.
+
+1. Open **Models**, find **tractcloud** and click **Install** (once; 8 MB).
+2. **Run pipeline → Guided**: tick **Sort all fibres, with superficial white matter** *and* **Map
+   connections between brain regions**, and in question 3 **Already preprocessed here**. The network
+   from section 8 is not computed again if its settings did not change; its streamlines are used, because they show more superficial fibres.
+3. Click **Queue this pipeline**. When it is done, open **Bundles** and scroll to **Fibre clusters**.
+4. Click **Superficial**, then **Left**. Turn the brain with the mouse.
+
+![The superficial white matter of CON01, seen from the left](images/tutorial/21_clusters.png)
+
+Red is frontal, light blue parietal, green temporal; the names start with `Sup-`. **Table of all
+tracts** shows the numbers. Some of them for CON01:
+
+| Tract | Streamlines left | right | FA left | FA right | MD left | MD right |
+|---|---|---|---|---|---|---|
+| Arcuate fasciculus (`AF`) | 885 | 382 | 0.47 | 0.43 | 0.69 | 0.69 |
+| Corticospinal tract (`CST`) | 117 | 147 | 0.51 | 0.51 | 0.76 | 0.76 |
+| Superficial frontal (`Sup-F`) | 1611 | 1730 | 0.37 | 0.37 | 0.70 | 0.69 |
+| Superficial parietal (`Sup-P`) | 1073 | 1212 | 0.39 | 0.41 | 0.71 | 0.73 |
+| Superficial temporal (`Sup-T`) | 916 | 1049 | 0.40 | 0.39 | 0.72 | 0.74 |
+
+MD is in 10⁻³ mm²/s. FA is lower in superficial than in deep tracts: the fibres are short and curved,
+and many cross.
+
+- Compare the **averages**, not the number of streamlines: the number depends on the tracking.
+- Use the **same steps for everyone** in a study: with another tracking method the averages change.
+- Fibres **shorter than 40 mm are not included**, so this is not a complete map of the short fibres.
+- For research only, not for clinical use (licence of the TractCloud model).
 
 > **My data was already preprocessed elsewhere** is a different box: use it for data that were
 > cleaned with other software before you got them, for example from the Human Connectome Project.

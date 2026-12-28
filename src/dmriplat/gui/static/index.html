@@ -720,7 +720,7 @@ function renderOverview() {
   const tim = r.timings ? Object.entries(r.timings).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v} s</td></tr>`).join('') : '';
   const find = (r.import_report || []).filter(f => f.level !== 'info').map(f => `<li class="${f.level === 'error' ? 'bad' : 'warn'}">${esc(f.message)}</li>`).join('');
   const have = r.exists ? [['preprocessing', Object.keys(r.volumes || {}).length], ['tractograms', Object.keys(r.tractograms || {}).length],
-    ['TractSeg', Object.keys(r.tractseg || {}).length], ['AutoTrack', Object.keys(r.autotrack || {}).length],
+    ['TractSeg', Object.keys(r.tractseg || {}).length], ['AutoTrack', Object.keys(r.autotrack || {}).length], ['fibre clusters', r.clusters ? 1 : 0],
     ['connectome', r.connectome ? r.connectome.atlases.length : 0], ['QA report', r.qa_report ? 1 : 0]] : [];
   el.innerHTML = `${r.exists ? '' : START_HERE}<div class="grid2">
     <div class="card"><h3>${esc(SEL)}</h3><table>${inputs}</table>${s.notes ? `<p class="${/not used/.test(s.notes) ? 'warn' : 'muted'}" style="font-size:12px;overflow-wrap:anywhere">${esc(s.notes)}</p>` : ''}
@@ -764,6 +764,7 @@ const OPTS = [
     ['regions', 'Averages in 32 brain regions, no T1 needed (SynthSeg on the b0 image; install it in the Models tab; about 4 GB of free memory)', false]]],
   ['Fibre orientations', [['csd', 'Multi-tissue CSD (2 tissues for single-shell data)', true], ['gqi', 'GQI (QA)', true]]],
   ['Tractography & bundles', [['track_on', 'Deterministic whole-brain tracking', true], ['tractseg', 'TractSeg 72 bundles', false], ['autotrack', 'AutoTrack bundles (atlas)', false], ['tractometry', 'Tract profiles along the bundles (all microstructure maps)', false],
+    ['clusters', 'Fibre clusters: all streamlines sorted into 42 tracts, with superficial white matter (TractCloud; install it in the Models tab)', false],
     ['markov', 'Markov tractography: exact bundle densities and profiles, no streamline sampling (after MPAT; needs TractSeg or AutoTrack)', false]]],
   ['Connectome', [['connectome', 'Structural connectome (probabilistic ACT + SIFT2; uses T1 if given)', false],
     ['t1_guided', "Place functional atlases (Schaefer…) on the subject's own anatomical regions from the T1 (BrainChop, no FreeSurfer)", false],
@@ -963,7 +964,7 @@ async function renderRun() {
       options = {skip_preproc: c('skip_preproc'), denoise: c('denoise'), degibbs: c('degibbs_auto') ? 'auto' : 'off', bias: c('bias'), fix_gradients: c('fix_gradients'),
       device: c('use_gpu') ? 'auto' : 'cpu',
       csd: c('csd') || c('connectome') || c('markov') || c('cerebellum'), gqi: c('gqi'), track: c('track_on') ? +$('#o_track').value : 0, tractseg: c('tractseg'),
-      autotrack: c('autotrack'), tractometry: c('tractometry'), markov: c('markov'), markov_connectome: c('markov_connectome'), autotrack_tracts: $('#o_att').value, connectome: c('connectome'), surface_cortex: c('surface_cortex'), t1_guided: c('t1_guided'), cerebellum: c('cerebellum'), regions: c('regions'),
+      autotrack: c('autotrack'), tractometry: c('tractometry'), markov: c('markov'), markov_connectome: c('markov_connectome'), autotrack_tracts: $('#o_att').value, connectome: c('connectome'), surface_cortex: c('surface_cortex'), t1_guided: c('t1_guided'), cerebellum: c('cerebellum'), regions: c('regions'), clusters: c('clusters'),
       micro_dti: c('micro_dti'), micro_dki: c('micro_dki'), dki_repair: c('dki_repair'), micro_fwdti: c('micro_fwdti'), micro_noddi: c('micro_noddi'),
       connectome_atlases: $('#o_atl').value, connectome_streamlines: +$('#o_cstr').value, ec_model: $('#o_ec').value, eddy_iterations: +$('#o_eit').value};
     }
@@ -1074,6 +1075,7 @@ async function initViewer() {
   const tr = [['', 'none']];
   Object.entries(RES.tractograms || {}).forEach(([k, p]) => tr.push([p, k]));
   Object.entries(RES.autotrack || {}).forEach(([k, a]) => a.bundles.forEach(p => tr.push([p, 'AutoTrack ' + k + ': ' + baseName(p)])));
+  if (RES.clusters) RES.clusters.tracts.filter(t => +t.streamlines).forEach(t => tr.push([RES.clusters.dir + '/' + t.tract + '.tck', 'Fibre cluster: ' + t.tract]));
   $('#vTract').innerHTML = tr.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join('');
   $('#vConn').innerHTML = '<option value="">none</option>' + (RES.connectome ? RES.connectome.atlases.map(a => `<option>${esc(a)}</option>`).join('') : '');
   await loadBase();
@@ -1173,9 +1175,60 @@ function renderBundles() {
           <label class="muted">opacity <input type="range" id="bsOp" min="0.1" max="1" step="0.05" value="0.8"></label></div>
         <div style="position:relative;height:56vh;background:#0f1216;border-radius:8px;margin-top:6px"><canvas id="glB"></canvas></div>
         <div id="bsStat" class="muted" style="font-size:12px;margin-top:4px"></div></div></div></div>` + html;
-  el.innerHTML = html || '<p class="muted">No bundle results — run with TractSeg and/or AutoTrack.</p>';
+  const fc = RES && RES.clusters;
+  if (fc) html += `<div class="card"><h3>Fibre clusters (TractCloud)</h3>
+    <p class="muted" style="margin:0 0 8px">${fc.summary.named.toLocaleString('en')} of ${fc.summary.classified.toLocaleString('en')} streamlines named (at least ${fc.summary.min_length_mm} mm long). <b>Sup-…</b> tracts are superficial white matter: short fibres just under the cortex.</p>
+    ${(fc.summary.warnings || []).map(w => `<p class="warn">${esc(w)}</p>`).join('')}
+    <div style="display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:12px">
+      <div><input id="fcFind" placeholder="filter tracts" style="width:100%;margin-bottom:6px">
+        <div class="row" style="flex-wrap:wrap;gap:4px"><button class="b" data-fc="deep">Deep</button><button class="b" data-fc="superficial">Superficial</button><button class="b" data-fc="none">None</button></div>
+        <div id="fcList" style="max-height:46vh;overflow:auto;font-size:12.5px;margin-top:6px"></div></div>
+      <div><div class="row"><button class="b" data-fcv="left">Left</button><button class="b" data-fcv="right">Right</button><button class="b" data-fcv="top">Above</button><button class="b" data-fcv="front">Front</button></div>
+        <div style="position:relative;height:56vh;background:#0f1216;border-radius:8px;margin-top:6px"><canvas id="glC"></canvas></div>
+        <div id="fcStat" class="muted" style="font-size:12px;margin-top:4px"></div></div></div>
+    <details style="margin-top:8px"><summary>Table of all tracts</summary><div style="max-height:50vh;overflow:auto"><table><tr><th>tract</th><th>name</th><th>streamlines</th><th>length (mm)</th><th>volume (ml)</th><th>FA</th><th>MD (10⁻³ mm²/s)</th></tr>
+      ${fc.tracts.map(t => `<tr><td>${esc(t.tract)}</td><td>${esc(t.name)}</td><td>${esc(t.streamlines)}</td><td>${esc(t.mean_length_mm)}</td><td>${esc(t.volume_ml)}</td><td>${t.mean_FA ? (+t.mean_FA).toFixed(3) : '—'}</td><td>${t.mean_MD ? (1000 * t.mean_MD).toFixed(3) : '—'}</td></tr>`).join('')}</table></div>
+      <p class="muted">Counts depend on the tracking; compare the averages. — : fewer than ${fc.summary.min_streamlines} streamlines. All maps: FIBRE_CLUSTERS/tracts.tsv.</p></details></div>`;
+  el.innerHTML = html || '<p class="muted">No bundle results — run with TractSeg, AutoTrack or fibre clusters.</p>';
+  if (fc) initClusterView();
   if (Object.keys(tm).length) loadProfiles();
   if (tsk.length) initBundleView();
+}
+let nvC = null, FCS = new Set(['AF_left', 'AF_right', 'CST_left', 'CST_right', 'UF_left', 'UF_right', 'Sup-F_left', 'Sup-F_right']), FCBUSY = null;
+async function initClusterView() {
+  const fc = RES.clusters, have = fc.tracts.filter(t => +t.streamlines);
+  if (!window.niivue) { $('#fcStat').textContent = 'NiiVue could not be loaded.'; return; }
+  nvC = new niivue.Niivue({backColor: [0.06, 0.07, 0.09, 1], show3Dcrosshair: false, loadingText: ''});
+  const me = nvC, on = new Map();
+  await nvC.attachTo('glC');
+  nvC.setSliceType(nvC.sliceTypeRender);
+  const draw = () => { const q = $('#fcFind').value.toLowerCase();
+    $('#fcList').innerHTML = have.filter(t => (t.tract + ' ' + t.name).toLowerCase().includes(q)).map(t =>
+      `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="fcc" value="${esc(t.tract)}" ${FCS.has(t.tract) ? 'checked' : ''}>
+       <span style="flex:none;width:10px;height:10px;border-radius:2px;background:rgb(${t.colour.map(Number).join(',')})"></span><span>${esc(t.tract)} <span class="muted">${esc(t.name)} · ${esc(t.streamlines)}</span></span></label>`).join('');
+    $$('.fcc').forEach(c => c.onchange = () => { c.checked ? FCS.add(c.value) : FCS.delete(c.value); show(); }); };
+  const show = async () => {
+    if (FCBUSY) { FCBUSY = 'again'; return; }
+    do { FCBUSY = 'yes';
+      const want = have.filter(t => FCS.has(t.tract));
+      for (const [k, m] of [...on]) if (!want.some(t => t.tract === k)) { me.removeMesh(m); on.delete(k); }
+      for (const t of want) if (!on.has(t.tract) && me === nvC && FCBUSY !== 'again') {
+        $('#fcStat').textContent = 'loading ' + t.tract + '…';
+        const f = await api(`/api/tck?path=${encodeURIComponent(fc.dir + '/' + t.tract + '.tck')}&n=1500`);
+        const m = await niivue.NVMesh.loadFromUrl({url: f.url, gl: me.gl, name: t.tract + '.tck', rgba255: [...t.colour.map(Number), 255]});
+        m.fiberColor = 'Fixed'; m.updateMesh(me.gl); me.addMesh(m); on.set(t.tract, m);
+      }
+    } while (FCBUSY === 'again' && me === nvC);
+    FCBUSY = null;
+    if (me === nvC && $('#fcStat')) { me.drawScene(); $('#fcStat').textContent = on.size ? `${on.size} tract(s), at most 1,500 streamlines each. Drag to turn.` : 'No tract selected.'; }
+  };
+  $('#fcFind').oninput = draw;
+  $$('[data-fc]').forEach(b => b.onclick = () => { const k = b.dataset.fc;
+    FCS = new Set(k === 'none' ? [] : have.filter(t => (t.group === 'superficial') === (k === 'superficial')).map(t => t.tract)); draw(); show(); });
+  const V = {left: [90, 5], right: [270, 5], top: [0, 90], front: [180, 5]};
+  $$('[data-fcv]').forEach(b => b.onclick = () => nvC.setRenderAzimuthElevation(...V[b.dataset.fcv]));
+  nvC.setRenderAzimuthElevation(...V.left);
+  draw(); FCBUSY = null; show();
 }
 let nvB = null, BS = new Set(['AF_left', 'AF_right', 'CST_left', 'CST_right', 'IFO_left', 'IFO_right', 'CC_4', 'CC_5']), BSC = {};
 const BGROUPS = {assoc: /^(AF|CG|FX|IFO|ILF|MLF|SLF|UF)(_|$)/, proj: /^(ATR|CST|FPT|ICP|MCP|OR|POPT|SCP|STR|ST_|T_)/, comm: /^(CA|CC)(_|$)/};
@@ -1454,6 +1507,7 @@ async function renderModels() {
     ${row('synb0', 'Synb0-DisCo networks (MIT) — distortion correction without a reverse scan', `<button class="b" onclick="installModel('synb0')">Install</button>`)}
     ${row('fastwarp', 'Alignment to the MNI template (FastWarp, Apache-2.0) — part of dmriplat; uses the graphics card when there is one', '')}
     ${row('synthseg', 'Brain regions without a T1 (SynthSeg, 53 MB) — averages in 32 regions from the b0 image; FreeSurfer licence: research, not clinical use', `<button class="b" onclick="installModel('synthseg')">Install</button>`)}
+    ${row('tractcloud', 'Fibre clusters (TractCloud, 8 MB) — names every streamline: 42 tracts, with superficial white matter; 3D Slicer licence: research, not clinical use', `<button class="b" onclick="installModel('tractcloud')">Install</button>`)}
     ${row('greedy', 'Fast rigid alignment (Greedy, Apache-2.0) — T1→DWI alignment', `<button class="b" onclick="installModel('greedy')">Install</button>`)}
     ${row('brainchop', "T1 parcellation without FreeSurfer (BrainChop, MIT): the subject's own Desikan-Killiany atlas (dk-t1, 84 nodes)", `<button class="b" onclick="installModel('brainchop')">Install</button>`)}
     ${row('brainfigures', 'Figures on a template brain (yabplot, MIT) — cortex, tracts, networks and your own statistics, in the Figures tab; about 800 MB with its 3D library', `<button class="b" onclick="installModel('brainfigures')">Install</button>`)}

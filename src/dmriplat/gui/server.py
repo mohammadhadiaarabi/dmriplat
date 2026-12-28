@@ -352,6 +352,8 @@ def pipeline_args(s: dict, opt: dict, out: Path) -> list:
         a.append("--cerebellum")
     if opt.get("regions"):
         a.append("--regions")
+    if opt.get("clusters"):
+        a.append("--clusters")
     if opt.get("autotrack"):
         a.append("--autotrack")
         if opt.get("autotrack_tracts"):
@@ -583,6 +585,13 @@ def results(out: Path) -> dict:
             at[Path(d).name] = {"bundles": sorted(str(p) for p in Path(d).glob("*.tck")),
                                 "summary": json.loads(Path(d, "autotrack.json").read_text(encoding="utf-8"))}
     r["autotrack"] = at
+    fc = out / "FIBRE_CLUSTERS"
+    if (fc / "clusters.json").exists() and (fc / "tracts.tsv").exists():
+        from ..fibre_clusters import base, colours
+        rows = [ln.split("\t") for ln in (fc / "tracts.tsv").read_text(encoding="utf-8").splitlines()]
+        col = colours()
+        r["clusters"] = {"dir": str(fc / "tracts"), "summary": json.loads((fc / "clusters.json").read_text(encoding="utf-8")),
+                         "tracts": [{**dict(zip(rows[0], x)), "colour": col.get(base(x[0]), (200, 200, 200))} for x in rows[1:]]}
     r["tractometry"] = {Path(d).name: json.loads(Path(d, "tractometry.json").read_text(encoding="utf-8"))["metrics"]
                         for d in _find(out, "TRACTOMETRY/*") if Path(d, "tractometry.json").exists()}
     for d in _find(out, "MARKOV/*"):
@@ -754,6 +763,8 @@ def models_status() -> dict:
     st["brainchop"] = _bc()
     from ..synthseg import installed as _ss
     st["synthseg"] = _ss()
+    from ..fibre_clusters import installed as _fc
+    st["tractcloud"] = _fc()
     st["fastwarp"] = importlib.util.find_spec("fastwarp") is not None
     from ..brain_figures import installed as _bf
     st["brainfigures"] = _bf()

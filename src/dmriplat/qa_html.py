@@ -28,7 +28,7 @@ import numpy as np
 
 SECTIONS = [("quality", "Data quality"), ("models", "Models"), ("tracts", "Tracts & bundles"),
             ("connectome", "Anatomy & connectome"), ("cerebellum", "Cerebellum")]
-_PAGE_SECTION = [("Structural connectome", "connectome"), ("Cerebell", "cerebellum"), ("Brain regions", "connectome"), ("Markov connectome", "connectome"), ("T1:", "connectome"),
+_PAGE_SECTION = [("Structural connectome", "connectome"), ("Cerebell", "cerebellum"), ("Brain regions", "connectome"), ("Fibre clusters", "tracts"), ("Markov connectome", "connectome"), ("T1:", "connectome"),
                  ("connectome", "connectome"), ("Microstructure", "models"), ("CSD", "models"),
                  ("q-sampling", "models"), ("tractograph", "tracts"), ("TractSeg", "tracts"), ("profiles", "tracts"),
                  ("Markov", "tracts"), ("bundle tracking", "tracts"), ("Gradient", "quality"), ("Noise", "quality"),
@@ -296,6 +296,14 @@ def _tables(ctx):
                          "columns": [rows[0][i].replace("mean_", "") for i in keep],
                          "rows": [[_num(r[i]) if r[i] != "" else "" for i in keep] for r in rows[1:]],
                          "note": "Use these averages, not region volumes: volumes from a b0 image are biased. Research use only."})
+    fc = steps.get("clusters") or {}
+    if fc.get("dir"):
+        rows = _tsv(Path(fc["dir"]) / "tracts.tsv")
+        if len(rows) > 1:
+            tabs.append({"section": "tracts", "title": "Fibre clusters: streamlines and average of each map (TractCloud)",
+                         "columns": [c.replace("mean_length_mm", "length (mm)").replace("volume_ml", "volume (ml)").replace("mean_", "") for c in rows[0]],
+                         "rows": [[x if j in (0, 1, 2) or x == "" else _num(x) for j, x in enumerate(r)] for r in rows[1:]],
+                         "note": "Streamline counts depend on the tracking; compare the averages. Empty: fewer than 10 streamlines."})
     mk = steps.get("markov") or {}
     for kind in mk.get("sources", []):
         add("tracts", f"Markov bundles ({kind})", Path(mk["dir"]) / kind / "bundles.tsv",

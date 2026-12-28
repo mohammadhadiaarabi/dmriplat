@@ -30,9 +30,16 @@ licences. `dmri-models` writes each one's notice next to the downloaded files
 | Synb0-DisCo network weights | MASILab/Synb0-DISCO | MIT |
 | BrainChop MindSnap-104 model | neuroneural/brainchop | MIT |
 | SynthSeg 2.0 segmentation weights | MedMLX/synthseg-mlx (converted from FreeSurfer 8.2.0) | FreeSurfer Software License: research use; clinical use not advised |
+| TractCloud weights | SlicerDMRI/TractCloud | 3D Slicer licence (BSD-style): research use; clinical use not advised |
 | NiiVue viewer | niivue/niivue | BSD-2-Clause |
 | ICBM 2009 / MNI152 templates | McConnell Brain Imaging Centre | MNI/McGill permissive licence |
 | Common Hierarchical Atlas tissues | frankyeh/data-atlas | CC BY-SA 4.0 |
+
+## Included in dmriplat
+
+`src/dmriplat/data/tractcloud/tracts.json` holds the tract names, the clusters of each tract and the brain centre of
+TractCloud (annotation of the ORG fibre clustering atlas), rearranged. It is under the 3D Slicer licence, in full in
+`src/dmriplat/data/tractcloud/LICENSE.txt`.
 
 ## Atlases (downloaded on request)
 

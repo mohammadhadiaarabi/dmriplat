@@ -2,6 +2,16 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.39.0
+
+Fibre clusters, with superficial white matter.
+
+- **New step: Fibre clusters.** Every streamline of the whole-brain tractogram gets the name of its tract: 42 tracts, left and right. Eight are superficial white matter, the short fibres just under the cortex. It uses the TractCloud network (Xue et al. 2023; Models tab → tractcloud, 8 MB) and takes one to two minutes, without a graphics card.
+- **Bundles tab:** the tracts in 3D with one colour each, and a table with streamlines, length, volume, FA and MD. The averages of all maps are in the QA report and the exported tables. The Methods text describes the step.
+- In Guided mode: **Sort all fibres, with superficial white matter**. For a finished scan: `dmri-clusters`.
+- Checked on two people against TractSeg: about 90 % of a tract's points lie in the matching TractSeg bundle.
+- Limits: streamlines shorter than 40 mm are not named, so the shortest U-fibres are missing. Use the same tracking method for everyone in a study.
+
 ## 0.38.0
 
 Save scans as a BIDS dataset.

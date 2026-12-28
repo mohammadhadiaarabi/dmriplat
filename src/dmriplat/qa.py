@@ -436,6 +436,7 @@ def build_report(out_dir, summary: dict, imported, fit, formats=("html",)) -> Pa
         _autotrack_page(pdf, steps, steps["tensor"]["mask"])
         _tractometry_pages(pdf, steps)
         _markov_pages(pdf, steps)
+        _clusters_page(pdf, steps)
         _regions_page(pdf, steps)
         _cerebellum_pages(pdf, steps)
         _t1_page(pdf, steps)
@@ -733,6 +734,51 @@ def _markov_pages(pdf, steps: dict) -> None:
         fig.text(0.05, 0.58, "\n\n".join(lines), va="top", fontsize=7.5, wrap=True)
         pdf.savefig(fig)
         plt.close(fig)
+
+
+def _clusters_page(pdf, steps: dict) -> None:
+    fc = steps.get("clusters")
+    if not fc or not (Path(fc["dir"]) / "tracts.tsv").exists():
+        return
+    d = Path(fc["dir"])
+    rows = [ln.split("\t") for ln in (d / "tracts.tsv").read_text(encoding="utf-8").splitlines()]
+    head = rows[0]
+    rows = [dict(zip(head, r)) for r in rows[1:]]
+    fig = plt.figure(figsize=A4)
+    fig.suptitle("Fibre clusters: whole-brain streamlines sorted into named tracts (TractCloud)", fontsize=11)
+    if (d / "clusters.png").exists():
+        ax = fig.add_axes([0.08, 0.53, 0.84, 0.43])
+        ax.imshow(plt.imread(str(d / "clusters.png")))
+        ax.axis("off")
+    by = {}
+    for r in rows:
+        by.setdefault(r["tract"].removesuffix("_left").removesuffix("_right"), []).append(r)
+
+    def cell(r, k):
+        v = r.get(k) or ""
+        return "–" if not v else f"{1000 * float(v):.2f}" if k == "mean_MD" else f"{float(v):.2f}" if k.startswith("mean_") else v
+    show = [("streamlines", "lines")] + [(k, n) for k, n in (("mean_FA", "FA"), ("mean_MD", "MD×10³")) if k in head]
+    lines = [f"{'tract':<16}" + "".join(f"{n + ' L':>{w}}{n + ' R':>{w}}" for _, n in show for w in (len(n) + 4,))]
+    for t, rr in by.items():
+        lines.append(f"{t:<16}" + "".join(
+            f"{cell(rr[0], k):>{len(n) + 4}}{cell(rr[1], k) if len(rr) > 1 else '':>{len(n) + 4}}" for k, n in show))
+    half = (len(lines) + 2) // 2
+    for x, part in ((0.05, lines[:half]), (0.52, lines[:1] + lines[half:])):
+        fig.text(x, 0.51, "\n".join(part), va="top", fontsize=6, family="monospace")
+    try:
+        js = json.loads((d / "clusters.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        js = {}
+    warn = js.get("warnings", [])
+    fig.text(0.05, 0.20, "\n".join([f"[WARNING] {w}" for w in warn] + [
+        f"{js.get('streamlines', 0):,} streamlines: {js.get('named', 0):,} named, {js.get('short', 0):,} shorter than "
+        f"{js.get('min_length_mm', 40):g} mm (left out),",
+        f"{js.get('implausible', 0):,} judged implausible, {js.get('unnamed', 0):,} in clusters without a name.",
+        "Tracts that cross the middle have one value. Sup-…: superficial white matter. Counts depend on the tracking.",
+        "All measures: FIBRE_CLUSTERS/tracts.tsv. Research use only."]),
+        va="top", fontsize=7.5, color="C3" if warn else "k")
+    pdf.savefig(fig)
+    plt.close(fig)
 
 
 def _regions_page(pdf, steps: dict) -> None:

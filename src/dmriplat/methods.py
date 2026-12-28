@@ -303,6 +303,15 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
                    + "; the published network weights were run with ONNX Runtime.")
     if st.get("autotrack"):
         trk.append("Named bundles were also reconstructed with atlas-guided tracking (AutoTrack) [@autotrack].")
+    fcj = _load(st.get("clusters", {}).get("summary"), out_dir)
+    if fcj:
+        trk.append(f"The {_int(fcj.get('classified', 0))} whole-brain streamlines of at least {_n(fcj.get('min_length_mm', 40), 0)} mm were "
+                   "sorted into the 42 tracts of the ORG fibre clustering atlas [@org_atlas], eight of them superficial white "
+                   "matter, with the TractCloud network [@tractcloud] (published weights, scores added over "
+                   f"{fcj.get('comparisons', {}).get('draws', 3)} random whole-brain samples); {_int(fcj.get('named', 0))} were named, "
+                   "and streamlines judged implausible or in unnamed clusters were left out. Left and right were separated at "
+                   "the mid-plane found by aligning the FA map to its mirror image. Each diffusion measure was averaged over "
+                   f"all points of a tract's streamlines (tracts with fewer than {fcj.get('min_streamlines', 10)} streamlines were left out).")
     if st.get("tractometry"):
         tm = next(iter(st["tractometry"].values()))
         trk.append(f"Tract profiles [@yeatman] sampled {', '.join(tm.get('metrics', []))} at 100 points along each "

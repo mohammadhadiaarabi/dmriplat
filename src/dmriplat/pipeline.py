@@ -33,8 +33,12 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
                  recon=(), track=0, tractseg=False, tractseg_models=None, autotrack=False,
                  autotrack_tracts=None, autotrack_models=None, autotrack_workers=None, connectome=False,
                  connectome_atlases=("schaefer-100-7", "schaefer-400-7"), connectome_streamlines=100000,
-                 connectome_atlas_dir=None, report_formats=("html",), micro=(), dki_repair=True, tractometry=False, markov=False, markov_connectome=(), cerebellum=False, regions=False, cerebellum_atlases=None, cerebellum_tracts=100000, cortex_source="volume", freesurfer_dir=None,
+                 connectome_atlas_dir=None, report_formats=("html",), micro=(), dki_repair=True, tractometry=False, markov=False, markov_connectome=(), cerebellum=False, regions=False, clusters=False, cerebellum_atlases=None, cerebellum_tracts=100000, cortex_source="volume", freesurfer_dir=None,
                  log=print) -> dict:
+    if clusters and not recon:
+        raise ValueError("--clusters needs fibre orientations: add --recon csd")
+    if clusters and not (track or connectome):
+        track = 50000                                  # fibre clusters need a whole-brain tractogram
     from .cli_preproc import biascorrect_main, degibbs_main, denoise_main
     from .eddy_workflow import run_eddy
     from .importer import import_dwi
@@ -345,6 +349,11 @@ def run_pipeline(dwi, out_dir, *, reverse=None, t1=None, fieldmap=None, fieldmap
         steps["markov"] = {"dir": str(out / "MARKOV"), "summary": str(out / "MARKOV" / "markov.json"),
                            "sources": list(r.get("sources", {})),
                            "connectome": [k for k in (r.get("connectome") or {}) if k != "chain"]}
+    if clusters:
+        from .fibre_clusters import cluster_scan
+        trk = steps.get("tracking", {})
+        tck = None if connectome else (trk.get("csd") or trk.get("gqi"))["tck"]
+        steps["clusters"] = timed("fibre clusters (TractCloud)", lambda: cluster_scan(out, tens["outputs"]["FA"], tck, log=log))
     if regions:
         from .synthseg import run_regions, scan_inputs
         r = timed("brain regions (SynthSeg)", lambda: run_regions(
@@ -459,6 +468,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--regions", action="store_true",
                    help="average measures in 32 brain regions found on the b0 image, no T1 needed (SynthSeg; "
                         "dmri-models install synthseg)")
+    p.add_argument("--clusters", action="store_true",
+                   help="fibre clusters: sort the whole-brain streamlines into 42 named tracts, with superficial white "
+                        "matter (TractCloud; dmri-models install tractcloud; adds --track 50000 without a connectome)")
     p.add_argument("--cerebellum", action="store_true",
                    help="cerebellum module (needs --t1): SUIT-style cerebellar registration, structural (lobules, "
                         "nuclei) and functional (MDTB, Buckner, Nettekoven) parcellations, cerebellar tracts "
@@ -516,7 +528,7 @@ def main(argv=None) -> int:
                          micro=(("dti", "dki", "fwdti", "noddi") if a.micro.strip() == "all"
                                 else tuple(x.strip() for x in a.micro.split(",") if x.strip())),
                          dki_repair=not a.no_dki_repair,
-                         recon=tuple(x for x in a.recon.split(",") if x), track=a.track, tractseg=a.tractseg, tractometry=a.tractometry, cerebellum=a.cerebellum, regions=a.regions, cerebellum_atlases=tuple(x for x in a.cerebellum_atlases.split(',') if x) or None, cerebellum_tracts=a.cerebellum_tracts, markov=a.markov, markov_connectome=tuple(x for x in a.markov_connectome.split(',') if x), slice_intensity=a.slice_intensity, cortex_source=a.cortex_source, freesurfer_dir=a.freesurfer_dir,
+                         recon=tuple(x for x in a.recon.split(",") if x), track=a.track, tractseg=a.tractseg, tractometry=a.tractometry, cerebellum=a.cerebellum, regions=a.regions, clusters=a.clusters, cerebellum_atlases=tuple(x for x in a.cerebellum_atlases.split(',') if x) or None, cerebellum_tracts=a.cerebellum_tracts, markov=a.markov, markov_connectome=tuple(x for x in a.markov_connectome.split(',') if x), slice_intensity=a.slice_intensity, cortex_source=a.cortex_source, freesurfer_dir=a.freesurfer_dir,
                          tractseg_models=Path(a.tractseg_models) if a.tractseg_models else None,
                          autotrack=a.autotrack, autotrack_tracts=a.autotrack_tracts, autotrack_workers=a.autotrack_workers,
                          autotrack_models=Path(a.autotrack_models) if a.autotrack_models else None,

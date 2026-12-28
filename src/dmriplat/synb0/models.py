@@ -150,7 +150,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="dmri-models", description="Manage downloadable models.")
     sub = p.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("install", help="install a model set")
-    i.add_argument("name", choices=["synb0", "tractseg", "autotrack", "atlases", "t1template", "viewer", "kernels", "greedy", "brainchop", "cerebellum", "brainfigures", "synthseg", "all"],
+    i.add_argument("name", choices=["synb0", "tractseg", "autotrack", "atlases", "t1template", "viewer", "kernels", "greedy", "brainchop", "cerebellum", "brainfigures", "synthseg", "tractcloud", "all"],
                    help="all = atlases + t1template + viewer (+ tractseg when --from is given or it is missing)")
     i.add_argument("--from", dest="source", help="synb0: local copy of the Synb0-DISCO repository; "
                                                  "tractseg: the downloaded best_weights_ep220.npz; "
@@ -182,6 +182,8 @@ def main(argv=None) -> int:
         print(f"fast rigid registration (Greedy): {'installed' if greedy_ok() else 'not installed (optional: dmri-models install greedy)'}")
         from ..synthseg import installed as ss_ok
         print(f"brain regions without a T1 (SynthSeg): {'installed' if ss_ok() else 'not installed (optional: dmri-models install synthseg)'}")
+        from ..fibre_clusters import installed as fc_ok
+        print(f"fibre clusters (TractCloud): {'installed' if fc_ok() else 'not installed (optional: dmri-models install tractcloud)'}")
         from ..t1_parcellation import available as bc_ok
         print(f"T1 parcellation (BrainChop, for the dk-t1 atlas): "
               f"{'installed' if bc_ok() else 'not installed (optional: dmri-models install brainchop)'}")
@@ -214,6 +216,9 @@ def main(argv=None) -> int:
         elif a.name == "synthseg":
             from ..synthseg import install as ss_install
             out = ss_install(a.source)
+        elif a.name == "tractcloud":
+            from ..fibre_clusters import install as fc_install
+            out = fc_install(a.source)
         elif a.name == "brainfigures":
             from ..brain_figures import install as bf_install
             out = bf_install()

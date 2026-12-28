@@ -48,6 +48,8 @@ def preset(name: str) -> dict:
 def analysis_from_options(opt: dict) -> dict:
     """The analysis steps of the GUI's guided options as a workflow without preprocessing, for a scan
     that is already preprocessed ("skip preprocessing"): run on that scan's PREPROCESSED series."""
+    if opt.get("clusters") and not (opt.get("track") or opt.get("connectome")):
+        opt = {**opt, "track": 50000}
     s = [{"module": "tensor"}]
     models = [m for m in ("dti", "dki", "fwdti", "noddi") if opt.get("micro_" + m)]
     if models:
@@ -77,6 +79,8 @@ def analysis_from_options(opt: dict) -> dict:
         s.append(c)
     if opt.get("cerebellum"):
         s.append({"module": "cerebellum"})
+    if opt.get("clusters"):
+        s.append({"module": "bundles.clusters"})
     if opt.get("regions"):
         s.append({"module": "regions.synthseg"})
     s.append({"module": "qa.report"})

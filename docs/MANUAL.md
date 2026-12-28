@@ -31,6 +31,8 @@ far:
 12. **AutoTrack-style bundle tracking** (`dmri-autotrack`): atlas-guided automatic tracking
     after DSI Studio's AutoTrack (Yeh), on GQI or CSD peaks, with nonlinear registration to
     the QA template, tolerance-based recognition and topology-informed pruning.
+    **Fibre clusters** (`dmri-clusters`): every streamline sorted into 42 tracts, eight of them
+    superficial white matter (TractCloud), with the average of each map.
 13. **3D figures** (`dmri-view`): bundles and tractograms rendered off-screen with yabplot
     (or PyVista) over the subject's brain surface.
 14. **Structural connectomes** (`dmri-connectome`; micapipe-style): probabilistic
@@ -1605,6 +1607,61 @@ inside the brain (NMI) is kept: on CON01 NMI was 1.021 for dmriplat's own regist
 1.009 for Greedy. `t1.json` lists both candidates. This costs the native registration's
 ≈ 30 s.
 
+## Fibre clusters and superficial white matter (`dmri-clusters`, `--clusters`, workflow module `bundles.clusters`)
+
+TractCloud (Xue et al., MICCAI 2023) names every streamline of a whole-brain tractogram. It compares
+the streamline with its 20 nearest neighbours and with a sample of the whole brain, and finds its
+cluster in the ORG atlas (Zhang et al. 2018: 800 clusters, curated into 42 tracts). Eight of the 42
+are **superficial white matter** (`Sup-F`, `Sup-FP`, `Sup-O`, `Sup-OT`, `Sup-P`, `Sup-PO`, `Sup-PT`,
+`Sup-T`): short fibres just under the cortex that join nearby gyri, which TractSeg and AutoTrack do
+not have. The brain does not have to be aligned to a template.
+
+* Install once: Models tab → tractcloud, or `dmri-models install tractcloud` (8 MB, checked by
+  SHA-256). No PyTorch and no graphics card are needed.
+* Use: tick "Fibre clusters" in Run, or the goal "Sort all fibres, with superficial white matter" in
+  Guided mode; for a finished scan: `dmri-clusters out/sub-01`. About one to two minutes for 100,000
+  streamlines on two processor cores.
+* Input: the connectome's tractogram when there is one (anatomically constrained), otherwise the
+  whole-brain deterministic one (50,000 streamlines are tracked if you ask for none).
+* Output `FIBRE_CLUSTERS/`: `tracts.tsv` (streamlines, mean length, volume, and the average of every
+  TENSOR and MICRO map, per tract and side), `tracts/*.tck`, `streamlines.tsv.gz` (tract and atlas
+  cluster 1–800 of every streamline, in the order of the tractogram), `clusters.png`, `clusters.json`.
+  The Bundles tab shows the tracts in 3D; the averages are in the exported tables (family "fibre
+  clusters").
+
+**How it is run.** The original weights, in NumPy. The first layers take the largest value over the
+neighbours, so each streamline is multiplied by the weights once instead of once per pair: the same
+result with much less work (checked against the original PyTorch network: same class for all 500
+streamlines compared). Different from TractCloud's command-line tool:
+
+* The whole-brain sample has 500 streamlines, as in training; the tool uses 80. On the authors' own
+  test streamlines (one person, 10,000 streamlines), tract accuracy was 0.92 with 500 and 0.86 with 80.
+* The scores of three random samples are added. Over eight test people, tract accuracy was 0.92; on
+  CON01 two different random seeds gave the same tract to 95 % of the streamlines. The seed is fixed,
+  so a repeated run gives the same result.
+* Streamlines shorter than 40 mm are left out: the atlas has almost none, so their names would be guesses.
+* Tracts are split into left and right at the brain's own mid-plane, found by aligning the FA map to
+  its mirror image (within 0.6 mm (SD) of the MNI mid-plane on CON01 and CON03). A one-sided tract's
+  streamline that crosses the middle is left out.
+
+**Checked** on ds001226 CON01 and CON03 against TractSeg, which was made independently: of the points of
+a tract's streamlines, 90 % / 89 % (mean over 40 tract sides) lay in the matching TractSeg bundle
+(widened by one voxel), against 12–13 % for any streamline. With deterministic tracking: 92 % / 94 %.
+There is no such reference for the superficial tracts: they were only looked at.
+
+**Limits.**
+
+* Superficial fibres **shorter than 40 mm are missing**, and those are many: 42–45 % of the
+  streamlines of the two connectome tractograms. This is not a complete map of the U-fibres.
+* **Use one tracking method for a whole study.** Deterministic tracking found far fewer superficial
+  streamlines (5–6 % of the tractogram, against 12–13 % with the connectome's tracking) and gave tract FA averages 0.06–0.07 higher.
+* Compare averages, not streamline counts: counts depend on the tracking. A tract with fewer than 10
+  streamlines gets no average (often EC, EmC, CR-P and CPC).
+* The names follow the ORG atlas and differ from TractSeg in places (`CC3` here covers part of
+  TractSeg's `CC_4`; `CB` is the cingulum, `IOFF` the inferior fronto-occipital fasciculus).
+* The model was trained on healthy young adults; tumours and large lesions were not tested here.
+* 3D Slicer licence: research use, not clinical use.
+
 ## Brain regions without a T1 (`dmri-regions`, `--regions`, SynthSeg)
 
 SynthSeg (Billot et al. 2023) labels brain images of any contrast. dmriplat runs its segmentation
@@ -1903,6 +1960,8 @@ On the import side:
   DSI Studio versions may store records differently (unknown layouts are reported, not guessed).
 * Rust kernels: built and tested on Linux here; on macOS they compile on the user's Mac
   (`dmri-models install kernels`), as no prebuilt macOS binaries are shipped.
+* Fibre clusters: streamlines shorter than 40 mm are not named, so the shortest U-fibres are missing;
+  no reference was available to check the superficial tracts.
 * AutoTrack: needs DSI Studio's HCP-1065 atlas file (not redistributable here); tested on
   synthetic bundles and the registration on real data, not yet against DSI Studio's own output.
   Its nonlinear step is FastWarp SyN on QA, not DSI Studio's own registration.

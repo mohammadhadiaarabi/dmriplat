@@ -28,6 +28,7 @@ implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUD
 | **Preprocessing** | Gradient-orientation check, MP-PCA denoising, Gibbs removal, susceptibility distortion correction (reverse phase-encoding, field map, or T1 + Synb0), eddy-current and motion correction with slice-dropout replacement, bias correction, signal drift |
 | **Models** | DTI, DKI, free-water DTI, NODDI, multi-shell multi-tissue CSD, GQI |
 | **Tracts** | Deterministic and probabilistic tracking, TractSeg 72 bundles, AutoTrack-style bundles, Markov-chain tractography, tract profiles |
+| **Fibre clusters** | Every streamline sorted into 42 tracts, left and right, with **superficial white matter** (TractCloud, optional) |
 | **Anatomy & connectomes** | Alignment to MNI with FastWarp (SyN), T1 tissue segmentation and the subject's own parcellation (BrainChop), Schaefer / Tian / SUIT and more atlases, ACT + SIFT2 connectomes, graph measures |
 | **Regions without a T1** | Averages in 32 brain regions found on the b0 image (SynthSeg, optional) |
 | **Cerebellum** | Lobules, functional atlases, 19 cerebellar tracts, cerebello-cerebral connectomes |
@@ -95,8 +96,8 @@ You do not need to know the methods to build a pipeline. **Run pipeline → Guid
 questions in plain words:
 
 1. **What do you want to learn?** Check the scan's quality · measure white-matter tissue (FA, MD…) ·
-   study named tracts · see the fibre pathways in 3D · map connections between regions · study the
-   cerebellum.
+   study named tracts · see the fibre pathways in 3D · map connections between regions · sort all
+   fibres, with superficial white matter · study the cerebellum.
 2. **How much time?** Quick look · Standard · Thorough.
 3. **Was the data already preprocessed elsewhere?**
 

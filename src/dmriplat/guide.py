@@ -40,6 +40,11 @@ GOALS = {
         text="The average FA, MD and other values in 32 regions such as the thalamus or hippocampus, found on "
              "the diffusion scan itself.",
         example="Is diffusion in the thalamus different in patients?"),
+    "clusters": dict(
+        title="Sort all fibres, with superficial white matter",
+        text="Every fibre pathway gets a name: 42 tracts, including the short fibres just under the cortex that join "
+             "neighbouring gyri.",
+        example="Are the short frontal fibres different in autism?"),
     "cerebellum": dict(
         title="Study the cerebellum",
         text="Cerebellar lobules and nuclei, the cerebellar tracts, and cerebellum–cerebrum connections.",
@@ -96,6 +101,10 @@ STEPS = {
     "tractometry": ("Measure", "Tract profiles",
                     "Measures FA, MD and the other maps at 100 points along each tract, ready to compare between "
                     "people.", "profile plots and tables", "QA report → Tract profiles", 2),
+    "clusters": ("Measure", "Fibre clusters (TractCloud)",
+                 "A trained network gives every streamline the name of its tract, left and right, and the maps are averaged "
+                 "in each tract. Eight of the 42 tracts are superficial white matter.",
+                 "tracts in 3D, a table of tracts and values", "Bundles tab", 3),
     "regions": ("Measure", "Brain regions without a T1 (SynthSeg)",
                 "A trained network finds 32 brain regions on the b = 0 image, and the maps are averaged in each one.",
                 "a table of regions and values", "QA report → Brain regions", 2),
@@ -178,7 +187,9 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
         S.append(_step("bias", True, "Cheap and helps the brain mask."))
 
     # models
-    tissue = bool({"tissue", "tracts", "regions"} & goals)
+    tissue = bool({"tissue", "tracts", "regions", "clusters"} & goals)
+    tc_ok = bool(installed.get("tractcloud"))
+    want_clu = "clusters" in goals and tc_ok
     S.append(_step("micro_dti", True, "The standard maps everyone reports; also used to check the other steps."))
     if tissue:
         S.append(_step("micro_fwdti", not quick,
@@ -194,8 +205,8 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
     else:
         for k in ("micro_fwdti", "micro_dki", "micro_noddi"):
             S.append(_step(k, False, why_off="Not needed for your questions (tick 'Measure white-matter tissue' to add it)."))
-    need_fod = want_bundles or want_conn or "streamlines" in goals
-    needers = [g for g, on in (("tracts", want_bundles), ("connectome", want_conn), ("3D pathways", "streamlines" in goals)) if on]
+    need_fod = want_bundles or want_conn or want_clu or "streamlines" in goals
+    needers = [g for g, on in (("tracts", want_bundles), ("connectome", want_conn), ("fibre clusters", want_clu), ("3D pathways", "streamlines" in goals)) if on]
     if need_fod and not angular:
         warn.append("Your data has too few gradient directions for fibre directions, so tracts and connectomes "
                     "are not possible. DTI maps are still made.")
@@ -206,8 +217,8 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
                    "Gives the QA map used for whole-brain tractography.", "Not needed for your questions."))
 
     # pathways
-    S.append(_step("track_on", ("streamlines" in goals or thorough) and angular,
-                   "So you can see the pathways in 3D.", "Not needed for your questions."))
+    S.append(_step("track_on", ("streamlines" in goals or thorough or want_clu and not want_conn) and angular,
+                   "So you can see the pathways in 3D." if "streamlines" in goals or not want_clu else "Fibre clusters need it.", "Not needed for your questions."))
     ts_ok = bool(installed.get("tractseg"))
     S.append(_step("tractseg", want_bundles and angular and ts_ok, "Finds the 72 named tracts.",
                    ("TractSeg is not installed: Models tab → TractSeg → Install." if want_bundles and not ts_ok else
@@ -218,6 +229,12 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
                    "Turns each tract into numbers you can compare between people.",
                    "Skipped in a quick look." if quick and "tracts" in goals else "Needs TractSeg." if "tracts" in goals
                    else "Not needed for your questions."))
+
+    S.append(_step("clusters", want_clu and angular, "You asked for all fibres, with superficial white matter.",
+                   ("TractCloud is not installed: Models tab → tractcloud → Install." if not tc_ok else
+                    "Not possible: too few gradient directions.") if "clusters" in goals else "Not needed for your questions."))
+    if "clusters" in goals and not tc_ok:
+        warn.append("Install TractCloud in the Models tab to sort the fibres into tracts.")
 
     ss_ok = bool(installed.get("synthseg"))
     S.append(_step("regions", "regions" in goals and ss_ok, "You asked for averages in brain regions.",
@@ -253,6 +270,7 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
         "tractseg": on["tractseg"], "autotrack": False, "tractometry": on["tractometry"], "markov": False,
         "markov_connectome": False, "autotrack_tracts": "", "connectome": on["connectome"], "surface_cortex": False,
         "t1_guided": on["t1_guided"], "cerebellum": on["cerebellum"], "regions": on["regions"],
+        "clusters": on["clusters"],
         "micro_dti": True, "micro_dki": on["micro_dki"], "dki_repair": True, "micro_fwdti": on["micro_fwdti"], "micro_noddi": on["micro_noddi"],
         "connectome_atlases": "schaefer-100-7" if quick else "schaefer-100-7,schaefer-400-7" + (",dk-t1" if on["t1_guided"] else ""),
         "connectome_streamlines": 50000 if quick else 200000 if thorough else 100000,
@@ -266,7 +284,7 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
                               ("track_on", "track.deterministic", {"streamlines": options["track"]}),
                               ("tractseg", "bundles.tractseg", {}), ("tractometry", "tractometry", {}),
                               ("regions", "regions.synthseg", {}),
-                              ("connectome", "connectome.act", {}), ("cerebellum", "cerebellum", {})):
+                              ("connectome", "connectome.act", {}), ("clusters", "bundles.clusters", {}), ("cerebellum", "cerebellum", {})):
             if on.get(key):
                 steps.append({"module": mod, "params": par})
         steps.append({"module": "qa.report", "params": {}})
@@ -275,7 +293,7 @@ def plan(goals, depth="standard", *, advice=None, subject=None, installed=None, 
     # the "simple options" checkboxes of the GUI, for "adjust these options"
     checks = {k: on.get(k, False) for k in ("denoise", "degibbs_auto", "bias", "micro_dti", "micro_dki", "micro_fwdti",
                                             "micro_noddi", "csd", "gqi", "track_on", "tractseg", "tractometry",
-                                            "connectome", "t1_guided", "cerebellum", "regions")}
+                                            "connectome", "t1_guided", "cerebellum", "regions", "clusters")}
     checks.update(dki_repair=True, fix_gradients=True, use_gpu=True, autotrack=False, markov=False, markov_connectome=False,
                   surface_cortex=False)
     minutes = sum(s["minutes"] for s in S)
