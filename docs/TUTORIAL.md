@@ -10,7 +10,7 @@ You do not need to know diffusion MRI or programming.
 
 Every number and picture below comes from really doing these steps. The images were cleaned and the
 tracts found with dmriplat 0.33; the brain network, the brain regions and the export were done again
-with 0.35, which aligns the brain to the standard (MNI) space much better. Section 8.2 is new in 0.39 and section 8.3 in 0.40. Yours should be very close,
+with 0.35, which aligns the brain to the standard (MNI) space much better. Section 8.2 is new in 0.39 and section 8.3 in 0.40; the groups of regions in section 7.3 are new in 0.41. Yours should be very close,
 but small differences between computers are normal.
 
 > **You already used dmriplat 0.34 or older?** Process your scans again before you compare networks,
@@ -233,6 +233,23 @@ shows how; come back here afterwards). The **matrix** shows how strongly
 each pair of brain regions is connected (hover a cell for the two names). **Graph measures**
 summarise the network: hover **ⓘ** for what each one means. **Hubs** are the most strongly
 connected regions.
+
+**Groups of regions** (lower in the tab) shows which regions belong together. Click **Play** and watch the
+groups form.
+
+![The connections of CON01, sorted by wiring (top) and by functional networks (bottom)](images/tutorial/23_connectome_groups.png)
+
+Both rows show the **same connections**; only the order differs. Each dot in the square, and each line in the
+circle, is one connection. Coloured ones stay inside a group, grey ones join two groups.
+
+- **Top, wiring:** groups found in this person's own fibres. Look at the table under the picture: most groups
+  lie in one half of the brain, and group 3 is the cerebellum.
+- **Bottom, function:** networks known from functional MRI of other people, such as *Visual* or *Default*.
+- There is much more grey at the bottom: regions that **work** together are often not directly **wired** together.
+  Part of this comes from the method, which misses many long fibres.
+
+Click a coloured region on a circle to see its connections. **Stability** tells how sure a group is: 100 % means
+that it is always found again.
 
 ### 7.4 QA report: is the result trustworthy?
 

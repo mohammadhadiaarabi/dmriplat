@@ -2,6 +2,15 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.41.0
+
+See how the regions of a connectome group together.
+
+- **Groups of regions: wiring and function** (Connectome tab): the same connections as a matrix and a circle, sorted by the groups found in this person's fibres and by the functional networks of the Schaefer atlas. **Play** shows the groups form, a click selects a region, **Save picture** writes a PNG.
+- The groups are the best of 100 starts, and every region gets a **stability**, because one start can give a different number of groups.
+- New files `communities.tsv` and `communities.json` in `CONNECTOME/<atlas>/`. Existing measures do not change.
+- Tutorial: section 7.3 explains the picture.
+
 ## 0.40.0
 
 Select tracts by hand, and tractograms in MNI space.

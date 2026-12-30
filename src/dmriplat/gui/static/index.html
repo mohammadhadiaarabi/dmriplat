@@ -1331,8 +1331,9 @@ async function renderConnectome() {
     <div><div class="card"><h3>Graph measures</h3><div id="cG"></div></div><div class="card"><h3>Hubs (strength)</h3><div id="cH"></div></div>
     <div class="card"><h3>Run</h3><table>
       <tr><td>route</td><td>${esc(sm.route || '')}</td></tr><tr><td>streamlines</td><td>${sm.tracking?.streamlines} (seeds ${sm.tracking?.seeds})</td></tr>
-      <tr><td>SIFT2 TD–FD correlation</td><td>${sm.sift2?.fixel_TD_FD_correlation_before} → ${sm.sift2?.after}</td></tr></table></div></div></div>`;
-  $('#cA').onchange = $('#cK').onchange = drawMatrix; drawMatrix();
+      <tr><td>SIFT2 TD–FD correlation</td><td>${sm.sift2?.fixel_TD_FD_correlation_before} → ${sm.sift2?.after}</td></tr></table></div></div></div>
+    <div class="card"><h3>Groups of regions: wiring and function</h3><div id="cGroups"></div></div>`;
+  $('#cA').onchange = () => { drawMatrix(); loadGroups(); }; $('#cK').onchange = drawMatrix; drawMatrix(); loadGroups();
 }
 async function drawMatrix() {
   const d = await api(`/api/subjects/${SEL}/connectome/${encodeURIComponent($('#cA').value)}?kind=${$('#cK').value}`);
@@ -1367,6 +1368,86 @@ async function drawMatrix() {
     ${g.split_half_reliability ? `<tr><td title="Agreement of the connections between two halves of the streamlines (1 = identical): how reproducible this connectome is.">reliability, connections (split-half r) <span class="muted">ⓘ</span></td><td>${g.split_half_reliability.edge_r_full_tractogram_estimate}</td></tr><tr><td title="The same for each region's total connection strength.">reliability, region strength (split-half r) <span class="muted">ⓘ</span></td><td>${g.split_half_reliability.node_strength_r}</td></tr>` : ''}</table>`;
   const st = d.nodal.strength.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 12);
   $('#cH').innerHTML = `<table><tr><th>node</th><th>strength</th><th>betweenness</th><th>module</th></tr>${st.map(([v, i]) => `<tr><td>${esc(d.nodes[i].name)}</td><td>${v.toPrecision(4)}</td><td>${d.nodal.betweenness[i].toPrecision(3)}</td><td>${d.nodal.module[i]}</td></tr>`).join('')}</table>`;
+}
+// Groups of regions: this person's wiring beside the functional networks of the atlas (same connections, two orders)
+let CG = null, CGSEL = -1, CGT = 1, CGRAF = 0, CGN = 0;
+const CGW = ['#1f4fbf', '#c0282d', '#1a7f45', '#cf6a00', '#7b2fa0', '#0b7f86', '#a3247a', '#7a6200', '#4b5a6a', '#8c4a2f', '#3f7d20', '#5b4bd0'];
+const CGF = {Vis: '#7b2fa0', SomMot: '#2f6fb0', DorsAttn: '#1a7f45', SalVentAttn: '#b5359c', Limbic: '#7a6200', Cont: '#cf6a00', Default: '#c0282d', subcortex: '#4b5a6a', cerebellum: '#0b7f86'};
+const CGL = {Vis: 'Visual', SomMot: 'Somatomotor', DorsAttn: 'Dorsal attention', SalVentAttn: 'Ventral attention', Limbic: 'Limbic', Cont: 'Control', Default: 'Default', subcortex: 'Subcortex', cerebellum: 'Cerebellum'};
+async function loadGroups() {
+  const el = $('#cGroups'); if (!el) return; const me = ++CGN; cancelAnimationFrame(CGRAF); CG = null; CGSEL = -1; CGT = 1;
+  el.innerHTML = '<p class="muted">Finding the groups…</p>';
+  let d; try { d = await api(`/api/subjects/${encodeURIComponent(SEL)}/connectome_groups/${encodeURIComponent($('#cA').value)}`); }
+  catch (e) { if (me === CGN) el.innerHTML = `<p class="muted">Groups unavailable: ${esc(e.message)}</p>`; return; }
+  if (me !== CGN || !$('#cGroups')) return;
+  const N = d.nodes, idx = N.map((_, i) => i), H = {L: 0, M: 1, R: 2};
+  const view = (keyOf, keys, color, label, title) => {
+    const order = idx.slice().sort((a, b) => keys.indexOf(keyOf(N[a])) - keys.indexOf(keyOf(N[b])) || (H[N[a].hemisphere] ?? 1) - (H[N[b].hemisphere] ?? 1) || a - b);
+    const pos = []; order.forEach((i, p) => pos[i] = p);
+    const spans = keys.map(k => { const p = order.map((i, q) => keyOf(N[i]) === k ? q : -1).filter(q => q >= 0); return {k, a: p[0], b: p[p.length - 1] + 1, color: color(k), label: label(k)}; });
+    return {pos, spans, title, key: N.map(keyOf), col: N.map(n => color(keyOf(n))), n: keys.filter(k => k !== 0).length}; };
+  const gk = [...new Set(N.map(n => n.group))].sort((a, b) => (a || 99) - (b || 99));
+  const V = [view(n => n.group, gk, k => k ? CGW[(k - 1) % 12] : '#9aa0a6', k => k ? String(k) : '–', 'Wiring: groups found in this person’s connections')];
+  if (d.has_networks) { const nk = Object.keys(CGF).concat([...new Set(N.map(n => n.network))].filter(k => !(k in CGF))).filter(k => N.some(n => n.network === k));
+    V.push(view(n => n.network, nk, k => CGF[k] || '#9aa0a6', k => CGL[k] || k, 'Function: networks known from fMRI of other people')); }
+  // start of the animation: a fixed mixed order, so that the groups can be seen to appear
+  let s = 7; const mix = idx.slice(); for (let i = mix.length - 1; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1); [mix[i], mix[j]] = [mix[j], mix[i]]; }
+  CG = {d, V, mix};
+  const desc = gk.filter(k => k).map(k => { const m = N.filter(n => n.group === k), c = f => m.filter(f).length, L = c(n => n.hemisphere === 'L') / m.length, R = c(n => n.hemisphere === 'R') / m.length;
+    const by = {}; m.forEach(n => { const q = CGL[n.network] || n.structure || n.network; by[q] = (by[q] || 0) + 1; });
+    const st = m.reduce((a, n) => a + n.stability, 0) / m.length;
+    return `<tr><td><b style="color:${CGW[(k - 1) % 12]};background:#fff;padding:0 5px;border-radius:3px">${k}</b></td><td>${m.length}</td><td>${L >= .8 ? 'left' : R >= .8 ? 'right' : 'both'}</td><td>${Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([q, v]) => esc(q) + ' ' + v).join(', ')}</td><td>${Math.round(100 * st)} %</td></tr>`; }).join('');
+  const f2 = x => x == null ? '–' : x.toFixed(2);
+  el.innerHTML = `<div class="row"><button class="b" id="cgPlay">Play</button><button class="b" id="cgSave">Save picture</button>
+      <label>Region <select id="cgSel" style="max-width:260px"><option value="-1">all</option>${N.map((n, i) => `<option value="${i}">${esc(n.name)}</option>`).join('')}</select></label>
+      <span class="muted" id="cgInfo"></span></div>
+    <canvas id="cgC" style="width:100%;margin-top:8px;border-radius:6px;cursor:pointer" role="img" aria-label="Connectome sorted by groups, as matrices and circles"></canvas>
+    <p class="muted" style="font-size:12px">Click a region on a circle to see its connections. ${d.has_networks ? 'Both rows show the <b>same connections</b>; only the order and the colours differ. ' : ''}Coloured = inside a group, grey = between groups. Drawn: the ${d.edges.length} strongest of ${d.pairs_connected} connections; the groups use all of them. Pale parts of the ring: regions whose group changes between starts.</p>
+    <div class="grid2"><div><table><tr><th>group</th><th>regions</th><th>side</th><th>mostly</th><th title="How well the group is found again when the method starts from another point (100 % = always the same).">stability ⓘ</th></tr>${desc}</table></div>
+    <div><table><tr><td title="Highest modularity of ${d.starts} starts of the Louvain method. The Graph measures table uses one start, so its numbers can differ a little.">groups found ⓘ</td><td>${d.groups} (${d.range[0]}–${d.range[1]} in ${d.starts} starts), modularity ${f2(d.modularity_Q)}</td></tr>
+      <tr><td title="Share of the connection strength between regions of the same group.">strength inside groups ⓘ</td><td>wiring ${Math.round(100 * d.within)} %${d.has_networks ? `, functional networks ${Math.round(100 * d.within_networks)} %` : ''}</td></tr>
+      <tr><td title="Adjusted Rand index on the cortical regions: 1 = the same grouping, 0 = no better than chance.">cortex: wiring groups agree with ⓘ</td><td>left/right halves ${f2(d.agreement_with_hemispheres)}${d.has_networks ? `, functional networks ${f2(d.agreement_with_networks)}` : ''}</td></tr></table>
+      <p class="muted" style="font-size:12px">Fibres mostly join neighbours in the same half of the brain, and tractography misses many long and crossing fibres. So a low agreement with functional networks is expected and is not a sign of disease. Diffusion MRI does not show the direction of a connection. Saved as <code>communities.tsv</code>.</p></div></div>`;
+  $('#cgSel').onchange = e => pickRegion(+e.target.value);
+  $('#cgPlay').onclick = () => { cancelAnimationFrame(CGRAF); const t0 = performance.now(), run = t => { if (!CG || !$('#cgC')) return; const x = Math.min(1, Math.max(0, (t - t0 - 600) / 3000)); CGT = x * x * (3 - 2 * x); drawGroups(); if (x < 1) CGRAF = requestAnimationFrame(run); }; CGT = 0; drawGroups(); CGRAF = requestAnimationFrame(run); };
+  $('#cgSave').onclick = () => { const c = document.createElement('canvas'); drawGroups(c, 2400); const a = document.createElement('a'); a.download = `${SEL}_${$('#cA').value}_groups.png`; a.href = c.toDataURL('image/png'); a.click(); };
+  $('#cgC').onclick = e => { const i = groupHit(e); pickRegion(i === CGSEL ? -1 : i); };
+  $('#cgC').onmousemove = e => { const i = groupHit(e); $('#cgC').title = i >= 0 ? N[i].name : ''; };
+  drawGroups();
+}
+function pickRegion(i) { CGSEL = i; $('#cgSel').value = i; const N = CG.d.nodes, n = N[i];
+  $('#cgInfo').textContent = i < 0 ? '' : `${CG.d.edges.filter(e => e[0] === i || e[1] === i).length} of the drawn connections · wiring group ${n.group || '– (no connections)'}${n.network ? ' · ' + (CGL[n.network] || n.network) : ''} · stability ${Math.round(100 * n.stability)} %`;
+  drawGroups(); }
+const CGG = {W: 1040, row: 480, top: 44, m: 400, mx: 40, cx: 728, r: 165};
+function groupHit(e) { const c = $('#cgC').getBoundingClientRect(), k = CGG.W / c.width, x = (e.clientX - c.left) * k, y = (e.clientY - c.top) * k, v = Math.floor(y / CGG.row);
+  if (!CG || !CG.V[v] || CGT < 1) return -1; const dx = x - CGG.cx, dy = y - v * CGG.row - CGG.top - CGG.m / 2, q = Math.hypot(dx, dy); if (q < CGG.r - 14 || q > CGG.r + 22) return -1;
+  let a = (Math.atan2(dx, -dy) / 2 / Math.PI + 1) % 1; return CG.V[v].pos.indexOf(Math.floor(a * CG.d.nodes.length)); }
+function drawGroups(target, px) {
+  const cv = target || $('#cgC'); if (!cv || !CG) return; const {d, V, mix} = CG, n = d.nodes.length, G = CGG, H = G.row * V.length;
+  const wpx = px || Math.round(cv.clientWidth * (window.devicePixelRatio || 1)), k = wpx / G.W; cv.width = wpx; cv.height = Math.round(H * k); if (!target) cv.style.height = (cv.clientWidth * H / G.W) + 'px';
+  const g = cv.getContext('2d'); g.scale(k, k); g.fillStyle = '#fff'; g.fillRect(0, 0, G.W, H);
+  V.forEach((v, q) => { const y0 = q * G.row + G.top, cy = y0 + G.m / 2, c = G.m / n, P = i => mix[i] * (1 - CGT) + v.pos[i] * CGT;
+    g.fillStyle = '#111'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = 'bold 16px sans-serif'; g.fillText(v.title, G.mx, y0 - 16);
+    g.fillStyle = '#f7f8fa'; g.fillRect(G.mx, y0, G.m, G.m);
+    const s = Math.max(c, 1.3), sel = CGSEL;
+    for (const [i, j] of d.edges) { const on = sel < 0 || i === sel || j === sel, same = v.key[i] === v.key[j]; g.globalAlpha = on ? 1 : .18; g.fillStyle = same ? v.col[i] : '#8a9098';
+      g.fillRect(G.mx + P(j) * c, y0 + P(i) * c, s, s); g.fillRect(G.mx + P(i) * c, y0 + P(j) * c, s, s); }
+    g.globalAlpha = 1;
+    if (CGT === 1) { g.strokeStyle = '#9aa0a6'; g.lineWidth = .7; g.beginPath(); v.spans.slice(1).forEach(b => { const t = b.a * c; g.moveTo(G.mx + t, y0); g.lineTo(G.mx + t, y0 + G.m); g.moveTo(G.mx, y0 + t); g.lineTo(G.mx + G.m, y0 + t); }); g.stroke(); }
+    g.strokeStyle = '#333'; g.lineWidth = 1; g.strokeRect(G.mx, y0, G.m, G.m);
+    for (let i = 0; i < n; i++) { g.fillStyle = v.col[i]; g.fillRect(G.mx - 9, y0 + P(i) * c, 6, c + .3); g.fillRect(G.mx + P(i) * c, y0 + G.m + 3, c + .3, 6); }
+    if (sel >= 0) { g.strokeStyle = '#111'; g.lineWidth = 1; g.strokeRect(G.mx + P(sel) * c, y0, Math.max(c, 1.5), G.m); }
+    const A = i => (P(i) + .5) / n * 2 * Math.PI - Math.PI / 2, pt = (a, r) => [G.cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    const line = (i, j) => { const a = A(i), b = A(j); let w = Math.abs(a - b); w = Math.min(w, 2 * Math.PI - w); const f = G.r * (1 - .85 * Math.min(1, w / 1.6)); g.beginPath(); g.moveTo(...pt(a, G.r - 2)); g.bezierCurveTo(...pt(a, f), ...pt(b, f), ...pt(b, G.r - 2)); g.stroke(); };
+    const al = Math.min(.5, 260 / d.edges.length + .06);
+    const pass = f => { for (const [i, j] of d.edges) { const same = v.key[i] === v.key[j], on = i === sel || j === sel; if (!f(same, on)) continue;
+      g.strokeStyle = on ? v.col[sel] : same ? v.col[i] : '#7d848c'; g.globalAlpha = on ? .9 : (sel >= 0 ? al * .3 : same ? al : al * .7); g.lineWidth = on ? 1.6 : .8; line(i, j); } };
+    pass((same, on) => !same && !on); pass((same, on) => same && !on); if (sel >= 0) pass((same, on) => on);
+    for (let i = 0; i < n; i++) { const a = A(i), h = Math.PI / n; g.beginPath(); g.arc(G.cx, cy, G.r + 5, a - h, a + h + .002); g.lineWidth = 10; g.globalAlpha = 1; g.strokeStyle = '#fff'; g.stroke();
+      g.globalAlpha = q === 0 ? .25 + .75 * Math.max(0, Math.min(1, (d.nodes[i].stability - .3) / .5)) : 1; g.strokeStyle = i === sel ? '#000' : v.col[i]; if (i === sel) g.globalAlpha = 1; g.stroke(); }
+    g.globalAlpha = 1; g.font = 'bold 12.5px sans-serif'; g.textBaseline = 'middle';
+    if (CGT === 1) v.spans.forEach(b => { const a = (b.a + b.b) / 2 / n * 2 * Math.PI - Math.PI / 2, [x, y] = pt(a, G.r + 18); g.fillStyle = b.color; g.textAlign = Math.abs(Math.cos(a)) < .25 ? 'center' : Math.cos(a) > 0 ? 'left' : 'right'; g.fillText(b.label, x, y); });
+  });
 }
 async function openConn3d() { showTab('viewer'); await initViewer(); $('#vConn').value = $('#cA').value; loadConn(); }
 

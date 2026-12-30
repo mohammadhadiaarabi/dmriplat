@@ -1100,6 +1100,11 @@ class Handler(BaseHTTPRequestHandler):
                                        "path": str(out / "METHODS.md")})
                 if api[2] == "connectome" and len(api) == 4:
                     return self._json(connectome_data(out, api[3], q.get("kind", "sift2")))
+                if api[2] == "connectome_groups" and len(api) == 4:
+                    from ..connectome_groups import groups_data
+                    if not api[3] or "/" in api[3] or "\\" in api[3] or ".." in api[3]:
+                        raise KeyError("no such atlas")
+                    return self._json(groups_data(out / "CONNECTOME" / api[3]))
                 if api[2] == "connectome3d" and len(api) == 4:
                     return self._json(connectome_niivue(out, api[3], float(q.get("density", 0.02))))
                 if api[2] == "tractometry" and len(api) == 4:

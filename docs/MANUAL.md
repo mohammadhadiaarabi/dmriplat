@@ -900,6 +900,33 @@ column `dwi_coverage`) and name the nodes under 50 % in `graph_measures.json`
 cuts off the cerebellum and temporal poles, and those nodes cannot have connections.
 
 
+### Groups of regions: wiring and function (Connectome tab)
+
+The same connections are drawn twice, as a matrix and as a circle:
+
+* **Wiring:** groups (communities) found in this person's SIFT2 connectome with the Louvain method
+  (Blondel et al. 2008, doi:10.1088/1742-5468/2008/10/P10008).
+* **Function:** the seven networks that the Schaefer atlas gives each cortical region (Yeo et al. 2011),
+  known from the resting-state fMRI of *other people*. dmriplat measures no function. An atlas without
+  networks (`dk-t1`) shows the wiring only.
+
+**Play** shows the groups form from a mixed order; a click on a circle selects a region; **Save picture**
+writes a PNG. Only the strongest tenth of all possible pairs is drawn (at most 3,000); the groups use all
+connections.
+
+* **One start is not enough.** One start of the method gave 5 to 7 groups on the same Schaefer-100 connectome
+  (CON01). dmriplat starts it 100 times and keeps the highest modularity. *Stability* is the mean overlap of a
+  region's group with its group in each start. Do not interpret groups with a low stability.
+  `graph_measures.json` still uses one start, so that values stay comparable with earlier versions.
+* **Expect anatomy, not function.** On the cortex of CON01 and CON03 the groups agreed with the left and right
+  halves (adjusted Rand index 0.30–0.63) far more than with the functional networks (0.07–0.11; 1 = the
+  same, 0 = chance). Two scans only.
+* The number of groups depends on the method, the atlas and the tracking. Compare people only with the
+  same settings.
+
+Files in `CONNECTOME/<atlas>/`, written when the tab is opened: `communities.tsv` (region, group, stability,
+network) and `communities.json`.
+
 ### Schaefer parcels placed with the subject's cortical surfaces (`--cortex-source surface`)
 
 Schaefer 2018 parcels (and the Yeo networks they belong to) were defined on the cortical
