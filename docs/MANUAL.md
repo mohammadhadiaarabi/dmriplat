@@ -1647,7 +1647,7 @@ streamlines compared). Different from TractCloud's command-line tool:
 **Checked** on ds001226 CON01 and CON03 against TractSeg, which was made independently: of the points of
 a tract's streamlines, 90 % / 89 % (mean over 40 tract sides) lay in the matching TractSeg bundle
 (widened by one voxel), against 12–13 % for any streamline. With deterministic tracking: 92 % / 94 %.
-There is no such reference for the superficial tracts: they were only looked at.
+There is no such reference for the names of the superficial tracts: they were only looked at.
 
 **Limits.**
 
@@ -1655,12 +1655,50 @@ There is no such reference for the superficial tracts: they were only looked at.
   streamlines of the two connectome tractograms. This is not a complete map of the U-fibres.
 * **Use one tracking method for a whole study.** Deterministic tracking found far fewer superficial
   streamlines (5–6 % of the tractogram, against 12–13 % with the connectome's tracking) and gave tract FA averages 0.06–0.07 higher.
+* **Projection tracts are the least certain.** TrackAttacks sorts fibres by anatomical rules, without a
+  network. In MNI space it agreed with 96–97 % of the association, 98–99 % of the superficial and
+  100 % of the commissural streamlines of CON01 and CON03, but only with 69–73 % of the projection
+  ones: most of the others have both ends in the cortex (mainly `SF`, `SP`, `TP`, `TT`).
 * Compare averages, not streamline counts: counts depend on the tracking. A tract with fewer than 10
   streamlines gets no average (often EC, EmC, CR-P and CPC).
 * The names follow the ORG atlas and differ from TractSeg in places (`CC3` here covers part of
   TractSeg's `CC_4`; `CB` is the cingulum, `IOFF` the inferior fronto-occipital fasciculus).
 * The model was trained on healthy young adults; tumours and large lesions were not tested here.
 * 3D Slicer licence: research use, not clinical use.
+
+## Select tracts by hand: TrackAttacks (`dmri-trackattacks`)
+
+[TrackAttacks](https://doi.org/10.5281/zenodo.24012778) (Thiebaut de Schotten, Pacella and colleagues, BCBLab, 2026) is a
+viewer in the web browser. You paint regions and keep the streamlines that pass through them (AND), avoid
+them (NOT) or touch one of them (OR); figures are saved as scenes that rebuild them. It is a **separate
+program**: dmriplat contains none of its code, and only starts it. Cite its authors if you use it.
+
+* Install once: Models tab → trackattacks, or `dmri-models install trackattacks` (version 1.5.7 from the
+  authors' Zenodo record, checked by SHA-256; 95 MB download, 9 MB kept). The authors' preprint gives the
+  MIT licence, the Zenodo record CC BY 4.0.
+* Open: Viewer tab → choose streamlines → **Open in TrackAttacks**; or Bundles tab → Fibre clusters →
+  **Select by hand**; or `dmri-trackattacks out/sub-01`. One window at a time. It closes when dmriplat is
+  closed, so **save your scene first**.
+* 100,000 streamlines need about 1 GB of memory.
+
+**MNI space.** With a T1, the streamlines are first moved to MNI space, because the atlas of TrackAttacks and
+its button *Association, commissural, projection* need it. Without a T1 they open in the scan's own space, on
+the FA map. `dmri-trackattacks out/sub-01 --convert-only` only writes the files:
+
+| File | Content |
+|---|---|
+| `MNI/<name>_space-MNI152.tck` | the same streamlines, in the same order, in MNI millimetres |
+| `MNI/T1w_space-MNI152_1mm.nii.gz` | the person's own T1 on the 1 mm MNI grid of FSL |
+| `MNI/<name>_space-MNI152.json` | source, quality of the alignment, warnings |
+
+Each point goes from diffusion to T1 space (rigid) and through the inverse of the nonlinear alignment to the
+template. On CON01 and CON03, points moved to MNI and back returned within 0.09 mm (99 % of them), in
+8–9 s for 100,000 streamlines.
+
+* **Measure in the scan's own space.** Lengths, volumes and map averages change with the shape of the head.
+* The template is MNI152NLin2009bAsym. The atlas of TrackAttacks was made on another MNI152 template; the
+  two differ by a few millimetres in places.
+* A scan aligned by dmriplat 0.34 or older gets a warning: process it again.
 
 ## Brain regions without a T1 (`dmri-regions`, `--regions`, SynthSeg)
 

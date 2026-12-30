@@ -29,6 +29,7 @@ implemented in Python, with optional GPU acceleration (Apple Metal or NVIDIA CUD
 | **Models** | DTI, DKI, free-water DTI, NODDI, multi-shell multi-tissue CSD, GQI |
 | **Tracts** | Deterministic and probabilistic tracking, TractSeg 72 bundles, AutoTrack-style bundles, Markov-chain tractography, tract profiles |
 | **Fibre clusters** | Every streamline sorted into 42 tracts, left and right, with **superficial white matter** (TractCloud, optional) |
+| **By hand** | Opens streamlines in TrackAttacks, a separate viewer, to select tracts with your own regions; tractograms in MNI space |
 | **Anatomy & connectomes** | Alignment to MNI with FastWarp (SyN), T1 tissue segmentation and the subject's own parcellation (BrainChop), Schaefer / Tian / SUIT and more atlases, ACT + SIFT2 connectomes, graph measures |
 | **Regions without a T1** | Averages in 32 brain regions found on the b0 image (SynthSeg, optional) |
 | **Cerebellum** | Lobules, functional atlases, 19 cerebellar tracts, cerebello-cerebral connectomes |

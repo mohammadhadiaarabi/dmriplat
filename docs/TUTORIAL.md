@@ -10,7 +10,7 @@ You do not need to know diffusion MRI or programming.
 
 Every number and picture below comes from really doing these steps. The images were cleaned and the
 tracts found with dmriplat 0.33; the brain network, the brain regions and the export were done again
-with 0.35, which aligns the brain to the standard (MNI) space much better. Section 8.2 is new in 0.39. Yours should be very close,
+with 0.35, which aligns the brain to the standard (MNI) space much better. Section 8.2 is new in 0.39 and section 8.3 in 0.40. Yours should be very close,
 but small differences between computers are normal.
 
 > **You already used dmriplat 0.34 or older?** Process your scans again before you compare networks,
@@ -310,6 +310,9 @@ picture *T1: template registration*:
   (here 0.69 → 0.90). It says how similar the two brains are after the fit; 1 is identical.
 - A red **WARNING** means the fit is poor: do not use the network, atlas regions or MNI maps.
 
+> **My data was already preprocessed elsewhere** is a different box: use it for data that were
+> cleaned with other software before you got them, for example from the Human Connectome Project.
+
 ### 8.1 Average values in brain regions (no T1 needed)
 
 How high is FA in the thalamus, or MD in the hippocampus? dmriplat can find 32 brain regions on the
@@ -376,8 +379,34 @@ and many cross.
 - Fibres **shorter than 40 mm are not included**, so this is not a complete map of the short fibres.
 - For research only, not for clinical use (licence of the TractCloud model).
 
-> **My data was already preprocessed elsewhere** is a different box: use it for data that were
-> cleaned with other software before you got them, for example from the Human Connectome Project.
+### 8.3 Select a tract by hand
+
+So far the computer named the fibres. Anatomists also select them by hand: *keep only the fibres that
+pass through this place*. **TrackAttacks**, a free viewer from the BCBLab in Bordeaux, is made for this.
+dmriplat opens it for you. It is a separate program, so cite its authors if you use it.
+
+1. Open **Models**, find **trackattacks** and click **Install** (once).
+2. Open **Viewer**. Under *Streamlines* choose **connectome (ACT)** and click **Open in TrackAttacks**. A
+   new browser tab opens. The first time, it needs about half a minute.
+3. Click **New region** (right side) and give it the name `brainstem`.
+4. In the picture at the bottom left (*Sagittal*), hold **Shift** and click on the brainstem, the thick
+   stalk under the middle of the brain.
+5. Set **Radius** (bottom left) to **10** and click **Sphere at cursor**.
+
+![The fibres of CON01 that pass through the brainstem, selected in TrackAttacks](images/tutorial/22_trackattacks.png)
+
+Only the fibres through the brainstem are left: 713 of 100,000 here. Your number will differ a little. They
+fan out to the cortex; the corticospinal tract, which controls movement, is one of them.
+
+Try also:
+
+- Change the region from **AND** to **NOT**: now you see all fibres *except* these.
+- Delete the region and click **Association, commissural, projection**. Green fibres join areas of one half
+  of the brain, red ones cross to the other half, and blue ones go to or from the deep parts of the brain.
+- **Save** (at the top, next to *Scene*) keeps your regions and the view. Do this **before** you close dmriplat.
+
+> With a T1, the brain is shown in the standard (MNI) space, so its shape is slightly changed. Use it to look
+> and to select, not to measure lengths or volumes.
 
 ---
 

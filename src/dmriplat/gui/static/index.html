@@ -143,6 +143,8 @@ iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border
         <label class="muted">opacity <input type="range" id="vOp" min="0" max="1" step="0.05" value="0.55"></label>
         <h4>Streamlines</h4>
         <select id="vTract"><option value="">none</option></select>
+        <button class="b" id="vTA" title="select tracts by hand in TrackAttacks, a separate viewer">Open in TrackAttacks</button>
+        <div class="taMsg muted" style="font-size:12px"></div>
         <label class="muted">shown <select id="vTn"><option>5000</option><option selected>10000</option><option>20000</option><option>50000</option></select> streamlines</label>
         <h4>Connectome (3D)</h4>
         <select id="vConn"><option value="">none</option></select>
@@ -1046,7 +1048,7 @@ async function initViewer() {
     $('#vOver').onchange = loadOverlay; $('#vBundle').onchange = loadOverlay;
     $('#vOp').oninput = () => { if (nv.volumes[1]) { nv.volumes[1].opacity = +$('#vOp').value; nv.updateGLVolume(); } };
     $('#vClip').onclick = () => { const on = $('#vClip').classList.toggle('on'); nv.setClipPlane(on ? [0, 270, 0] : [2, 0, 90]); };
-    $('#vTract').onchange = loadTract; $('#vTn').onchange = loadTract; $('#vConn').onchange = loadConn; $('#vDens').onchange = loadConn;
+    $('#vTract').onchange = loadTract; $('#vTA').onclick = () => openTA($('#vTract').value); $('#vTn').onchange = loadTract; $('#vConn').onchange = loadConn; $('#vDens').onchange = loadConn;
   }
   if (!SEL || !RES || !RES.exists) {   // never leave another subject's images listed
     $('#vBase').innerHTML = ''; $('#vBase').dataset.subject = ''; $('#vNote').innerHTML = ''; $('#vInfo').innerHTML = '';
@@ -1183,9 +1185,9 @@ function renderBundles() {
       <div><input id="fcFind" placeholder="filter tracts" style="width:100%;margin-bottom:6px">
         <div class="row" style="flex-wrap:wrap;gap:4px"><button class="b" data-fc="deep">Deep</button><button class="b" data-fc="superficial">Superficial</button><button class="b" data-fc="none">None</button></div>
         <div id="fcList" style="max-height:46vh;overflow:auto;font-size:12.5px;margin-top:6px"></div></div>
-      <div><div class="row"><button class="b" data-fcv="left">Left</button><button class="b" data-fcv="right">Right</button><button class="b" data-fcv="top">Above</button><button class="b" data-fcv="front">Front</button></div>
+      <div><div class="row"><button class="b" data-fcv="left">Left</button><button class="b" data-fcv="right">Right</button><button class="b" data-fcv="top">Above</button><button class="b" data-fcv="front">Front</button><button class="b" id="fcTA" title="all streamlines of the brain, in a separate viewer">Select by hand (TrackAttacks)</button></div>
         <div style="position:relative;height:56vh;background:#0f1216;border-radius:8px;margin-top:6px"><canvas id="glC"></canvas></div>
-        <div id="fcStat" class="muted" style="font-size:12px;margin-top:4px"></div></div></div>
+        <div id="fcStat" class="muted" style="font-size:12px;margin-top:4px"></div><div class="taMsg muted" style="font-size:12px"></div></div></div>
     <details style="margin-top:8px"><summary>Table of all tracts</summary><div style="max-height:50vh;overflow:auto"><table><tr><th>tract</th><th>name</th><th>streamlines</th><th>length (mm)</th><th>volume (ml)</th><th>FA</th><th>MD (10⁻³ mm²/s)</th></tr>
       ${fc.tracts.map(t => `<tr><td>${esc(t.tract)}</td><td>${esc(t.name)}</td><td>${esc(t.streamlines)}</td><td>${esc(t.mean_length_mm)}</td><td>${esc(t.volume_ml)}</td><td>${t.mean_FA ? (+t.mean_FA).toFixed(3) : '—'}</td><td>${t.mean_MD ? (1000 * t.mean_MD).toFixed(3) : '—'}</td></tr>`).join('')}</table></div>
       <p class="muted">Counts depend on the tracking; compare the averages. — : fewer than ${fc.summary.min_streamlines} streamlines. All maps: FIBRE_CLUSTERS/tracts.tsv.</p></details></div>`;
@@ -1193,6 +1195,24 @@ function renderBundles() {
   if (fc) initClusterView();
   if (Object.keys(tm).length) loadProfiles();
   if (tsk.length) initBundleView();
+}
+async function openTA(path, replace) {
+  const say = (t, bad) => $$('.taMsg').forEach(e => { e.textContent = t; e.className = 'taMsg ' + (bad ? 'warn' : 'muted'); });
+  if (!path) { say('Choose streamlines first.', true); return; }
+  const tab = window.open('', '_blank');               // opened by the click itself, or the browser blocks it
+  if (tab) { tab.opener = null; tab.document.body.textContent = 'dmriplat is preparing the streamlines for TrackAttacks. The first time, this takes about 10 seconds…'; }
+  say('Preparing…');
+  try {
+    const r = await post('/api/trackattacks', {subject: SEL, path, replace: !!replace});
+    if (r.running) {
+      if (tab) tab.close();
+      say('');
+      if (confirm('TrackAttacks is already open. Close it and open this tractogram? Regions that you have not saved there as a scene are lost.')) return openTA(path, true);
+      return;
+    }
+    if (tab) tab.location = r.url;
+    say((tab ? '' : 'Your browser blocked the new tab. Open this address: ' + r.url + ' ') + (r.space === 'mni' ? 'Opened in MNI space, so the atlas of TrackAttacks can be used.' : 'Opened in the space of the scan. The atlas of TrackAttacks needs MNI space, and that needs a T1.') + (r.warnings || []).map(w => ' ' + w).join(''));
+  } catch (e) { if (tab) tab.close(); say(e.message || String(e), true); }
 }
 let nvC = null, FCS = new Set(['AF_left', 'AF_right', 'CST_left', 'CST_right', 'UF_left', 'UF_right', 'Sup-F_left', 'Sup-F_right']), FCBUSY = null;
 async function initClusterView() {
@@ -1223,6 +1243,7 @@ async function initClusterView() {
     if (me === nvC && $('#fcStat')) { me.drawScene(); $('#fcStat').textContent = on.size ? `${on.size} tract(s), at most 1,500 streamlines each. Drag to turn.` : 'No tract selected.'; }
   };
   $('#fcFind').oninput = draw;
+  $('#fcTA').onclick = () => openTA(fc.summary.tractogram);
   $$('[data-fc]').forEach(b => b.onclick = () => { const k = b.dataset.fc;
     FCS = new Set(k === 'none' ? [] : have.filter(t => (t.group === 'superficial') === (k === 'superficial')).map(t => t.tract)); draw(); show(); });
   const V = {left: [90, 5], right: [270, 5], top: [0, 90], front: [180, 5]};
@@ -1508,6 +1529,7 @@ async function renderModels() {
     ${row('fastwarp', 'Alignment to the MNI template (FastWarp, Apache-2.0) — part of dmriplat; uses the graphics card when there is one', '')}
     ${row('synthseg', 'Brain regions without a T1 (SynthSeg, 53 MB) — averages in 32 regions from the b0 image; FreeSurfer licence: research, not clinical use', `<button class="b" onclick="installModel('synthseg')">Install</button>`)}
     ${row('tractcloud', 'Fibre clusters (TractCloud, 8 MB) — names every streamline: 42 tracts, with superficial white matter; 3D Slicer licence: research, not clinical use', `<button class="b" onclick="installModel('tractcloud')">Install</button>`)}
+    ${row('trackattacks', 'TrackAttacks (BCBLab, Bordeaux; 95 MB download, 9 MB kept) — a separate viewer: select tracts by hand and save figures as scenes; opens from the Viewer and Bundles tabs', `<button class="b" onclick="installModel('trackattacks')">Install</button>`)}
     ${row('greedy', 'Fast rigid alignment (Greedy, Apache-2.0) — T1→DWI alignment', `<button class="b" onclick="installModel('greedy')">Install</button>`)}
     ${row('brainchop', "T1 parcellation without FreeSurfer (BrainChop, MIT): the subject's own Desikan-Killiany atlas (dk-t1, 84 nodes)", `<button class="b" onclick="installModel('brainchop')">Install</button>`)}
     ${row('brainfigures', 'Figures on a template brain (yabplot, MIT) — cortex, tracts, networks and your own statistics, in the Figures tab; about 800 MB with its 3D library', `<button class="b" onclick="installModel('brainfigures')">Install</button>`)}

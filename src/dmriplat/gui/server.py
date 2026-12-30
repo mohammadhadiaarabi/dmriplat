@@ -763,6 +763,8 @@ def models_status() -> dict:
     st["brainchop"] = _bc()
     from ..synthseg import installed as _ss
     st["synthseg"] = _ss()
+    from ..trackattacks import installed as _ta
+    st["trackattacks"] = _ta()
     from ..fibre_clusters import installed as _fc
     st["tractcloud"] = _fc()
     st["fastwarp"] = importlib.util.find_spec("fastwarp") is not None
@@ -1287,6 +1289,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(plan(body.get("goals", []), body.get("depth", "standard"), advice=adv,
                                        subject=subj, installed=models_status(),
                                        preprocessed=bool(body.get("preprocessed") or body.get("skip")), reuse=bool(body.get("skip"))))
+            if api == ["trackattacks"]:                       # a separate program with its own browser tab
+                from .. import trackattacks as ta
+                from ..export import scan_maps, t1_route
+                out, src = self.ws.out_dir(body["subject"]), Path(body.get("path") or "")
+                if not self._allowed(src) or src.suffix != ".tck" or not src.exists():
+                    return self._err(400, "choose a tractogram of this scan")
+                now = ta.running()
+                if now and not body.get("replace"):
+                    return self._json({"running": now})
+                space = "mni" if body.get("space") != "own" and t1_route(out) else "own"
+                try:
+                    r = ta.open_scan(out, src, scan_maps(out).get("FA"), space, open_browser=False)
+                except (ta.TrackAttacksError, ValueError, OSError) as exc:
+                    return self._err(400, str(exc))
+                return self._json(r)
             if api == ["models", "install"]:
                 name = body.get("name")
                 args = [sys.executable, "-m", "dmriplat.synb0.models", "install", name]

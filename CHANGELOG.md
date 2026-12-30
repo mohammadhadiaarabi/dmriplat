@@ -2,6 +2,15 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.40.0
+
+Select tracts by hand, and tractograms in MNI space.
+
+- **Open in TrackAttacks** (Viewer and Bundles tabs, or `dmri-trackattacks`): opens the scan's streamlines in TrackAttacks, a separate viewer by the BCBLab in Bordeaux. Paint regions to keep or remove fibres, sort them into association, commissural and projection fibres, and save figures as scenes. Install it in the Models tab. dmriplat contains none of its code.
+- **Tractograms in MNI space:** `dmri-trackattacks SCAN --convert-only` writes the streamlines and the person's own T1 on the MNI grid. It needs a scan processed with a T1.
+- **Fibre clusters, a limit found with TrackAttacks:** association, superficial and commissural tracts agree with its anatomical rules for 96–100 % of the streamlines, but projection tracts only for 69–73 %. The manual says so now.
+- Tutorial: new section 8.3, Select a tract by hand.
+
 ## 0.39.0
 
 Fibre clusters, with superficial white matter.

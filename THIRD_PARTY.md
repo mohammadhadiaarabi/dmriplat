@@ -31,6 +31,7 @@ licences. `dmri-models` writes each one's notice next to the downloaded files
 | BrainChop MindSnap-104 model | neuroneural/brainchop | MIT |
 | SynthSeg 2.0 segmentation weights | MedMLX/synthseg-mlx (converted from FreeSurfer 8.2.0) | FreeSurfer Software License: research use; clinical use not advised |
 | TractCloud weights | SlicerDMRI/TractCloud | 3D Slicer licence (BSD-style): research use; clinical use not advised |
+| TrackAttacks (separate program, started by dmriplat) | BCBLab, doi:10.5281/zenodo.24012778 | preprint: MIT; Zenodo record: CC BY 4.0 |
 | NiiVue viewer | niivue/niivue | BSD-2-Clause |
 | ICBM 2009 / MNI152 templates | McConnell Brain Imaging Centre | MNI/McGill permissive licence |
 | Common Hierarchical Atlas tissues | frankyeh/data-atlas | CC BY-SA 4.0 |
