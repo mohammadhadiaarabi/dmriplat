@@ -10,7 +10,7 @@ You do not need to know diffusion MRI or programming.
 
 Every number and picture below comes from really doing these steps. The images were cleaned and the
 tracts found with dmriplat 0.33; the brain network, the brain regions and the export were done again
-with 0.35, which aligns the brain to the standard (MNI) space much better. Section 8.2 is new in 0.39 and section 8.3 in 0.40; the groups of regions in section 7.3 are new in 0.41. Yours should be very close,
+with 0.35, which aligns the brain to the standard (MNI) space much better. Section 8.2 is new in 0.39 and section 8.3 in 0.40; the groups of regions in section 7.3 are new in 0.41, and section 8.4 in 0.42. Yours should be very close,
 but small differences between computers are normal.
 
 > **You already used dmriplat 0.34 or older?** Process your scans again before you compare networks,
@@ -424,6 +424,27 @@ Try also:
 
 > With a T1, the brain is shown in the standard (MNI) space, so its shape is slightly changed. Use it to look
 > and to select, not to measure lengths or volumes.
+
+### 8.4 Use a program from GitHub (add-on)
+
+Researchers publish many useful programs. An **add-on** connects one of them to dmriplat, so you can use it with a
+click. Here we make an *anisotropic power map* with **DIPY**: a picture that looks like a T1, made from the diffusion
+scan alone. It helps you to see the anatomy when a person has no T1.
+
+1. Open **Models** and go down to **Add-ons**.
+2. Type `https://github.com/mohammadhadiaarabi/dmriplat/tree/main/examples/addons/dipy-powermap` and click **Add**.
+3. Read what is shown. dmriplat tells you where the program comes from and what it will run.
+
+![The add-on, before it is allowed](images/tutorial/24_addons.png)
+
+4. Click **Allow and install**. It downloads about 270 MB, for this add-on alone.
+5. Click **Run on sub-CON01_ses-preop**. It took two minutes here.
+6. Open **Viewer** and choose the image **Anisotropic power**.
+
+![The anisotropic power map of CON01: no T1 was used](images/tutorial/25_powermap.png)
+
+> **An add-on is somebody else's program.** It can do everything that you can do on your computer. Allow only programs
+> that you trust, and read their licence. The manual, section *Add-ons*, shows how to connect another program.
 
 ---
 

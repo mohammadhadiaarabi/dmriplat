@@ -600,6 +600,14 @@ def results(out: Path) -> dict:
             mets = sorted({ln.split("\t")[2] for ln in f.read_text(encoding="utf-8").splitlines()[1:] if ln.count("\t") >= 3})
             if mets:
                 r["tractometry"][f"markov_{Path(d).name}"] = mets
+    from ..addons import results as addon_results
+    r["addons"] = addon_results(out)
+    for a in r["addons"]:
+        for o in a["outputs"]:
+            if o["type"] in ("map", "labels"):
+                vols[f"{o['name']} ({a['title']})"] = o["path"]
+            elif o["type"] == "streamlines":
+                r["tractograms"][f"{o['name']} ({a['title']})"] = o["path"]
     cj = out / "CONNECTOME" / "connectome.json"
     if cj.exists():
         c = json.loads(cj.read_text(encoding="utf-8"))
@@ -909,7 +917,9 @@ class Handler(BaseHTTPRequestHandler):
                 from ..brain_figures import options as brain_options
                 return self._json(brain_options(self.ws))
             if api == ["workflow", "modules"]:
+                from ..addons import register
                 from ..workflow import schema
+                register()
                 return self._json(schema())
             if api == ["workflow", "presets"]:
                 from ..workflow import load_workflow, preset
@@ -924,6 +934,9 @@ class Handler(BaseHTTPRequestHandler):
             if api == ["guide", "questions"]:
                 from ..guide import questions
                 return self._json(questions())
+            if api == ["addons"]:
+                from ..addons import home, list_addons
+                return self._json({"folder": str(home()), "addons": list_addons()})
             if api == ["glossary"]:
                 from ..glossary import as_dict
                 return self._json(as_dict())
@@ -1308,6 +1321,24 @@ class Handler(BaseHTTPRequestHandler):
                     r = ta.open_scan(out, src, scan_maps(out).get("FA"), space, open_browser=False)
                 except (ta.TrackAttacksError, ValueError, OSError) as exc:
                     return self._err(400, str(exc))
+                return self._json(r)
+            if len(api) == 2 and api[0] == "addons":
+                from .. import addons as ad
+                from ..workflow import REGISTRY  # noqa: F401  (loads the registry)
+                try:
+                    if api[1] == "add":
+                        r = ad.add(body.get("source") or "", bool(body.get("replace")), log=_log)
+                    elif api[1] == "allow":       # only what the person has just seen
+                        if not body.get("seen"):
+                            return self._err(400, "nothing was shown")
+                        r = ad.allow(body.get("name"), body["seen"], log=_log)
+                    elif api[1] == "forbid":
+                        r = ad.forbid(body.get("name"))
+                    else:
+                        return self._err(404, "unknown endpoint")
+                except (ad.AddonError, OSError, subprocess.TimeoutExpired) as exc:
+                    return self._err(400, str(exc))
+                ad.register()
                 return self._json(r)
             if api == ["models", "install"]:
                 name = body.get("name")

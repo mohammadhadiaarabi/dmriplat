@@ -1,0 +1,29 @@
+# DIPY's anisotropic power map as a dmriplat step. Only this description is part of dmriplat;
+# DIPY itself is downloaded from PyPI when you allow the add-on (about 270 MB with its libraries).
+[addon]
+name = "dipy-powermap"
+title = "DIPY anisotropic power map"
+version = "1.12.1"
+description = "An image that looks like a T1, made from the diffusion scan alone. Good for looking at anatomy when a scan has no T1."
+licence = "BSD-3-Clause"
+homepage = "https://github.com/dipy/dipy"
+citation = "Dell'Acqua F, et al. Mapping the microscopic diffusion anisotropy with anisotropic power maps, ISMRM 2014; Garyfallidis E, et al. DIPY, a library for the analysis of diffusion MRI data, Front Neuroinform 2014, doi:10.3389/fninf.2014.00008"
+
+[environment]
+pip = ["dipy==1.12.1"]
+
+[[module]]
+name = "powermap"
+title = "Anisotropic power map"
+needs = ["dwi", "bval", "bvec", "mask"]
+command = ["dipy_fit_powermap", "{dwi}", "{bval}", "{bvec}", "{mask}", "--sh_order_max", "{order}", "--out_dir", "{out}", "--out_powermap", "powermap.nii.gz", "--force"]
+
+[module.params.order]
+default = 8
+choices = [4, 6, 8]
+help = "detail of the model (spherical harmonic order); 8 needs 45 or more directions"
+
+[[module.output]]
+type = "map"
+name = "Anisotropic power"
+file = "powermap.nii.gz"

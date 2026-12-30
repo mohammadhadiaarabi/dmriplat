@@ -323,6 +323,19 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
                    "[@mpat], instead of by sampling streamlines.")
     S.append(("Tractography and bundles", trk))
 
+    # --- add-ons: other programs, described with their own words
+    from .addons import results as addon_results
+    ext = []
+    for r in addon_results(out_dir):
+        given = ", ".join(f"{k} = {v}" for k, v in (r.get("params") or {}).items())
+        made = ", ".join(o["name"] for o in r["outputs"])
+        ext.append(f"{r['module_title']} was run with the external program {r['title']}{' ' + r['version'] if r.get('version') else ''}"
+                   f"{' (' + r['homepage'] + ')' if r.get('homepage') else ''}, as an add-on of dmriplat"
+                   f"{' (' + given + ')' if given else ''}{'; it produced: ' + made if made else ''}."
+                   + (f" Reference: {r['citation']}." if r.get("citation") else " [ADD THE REFERENCE OF THIS PROGRAM]"))
+    if ext:
+        S.append(("Additional programs", ext))
+
     # --- connectome
     con = []
     if cc:

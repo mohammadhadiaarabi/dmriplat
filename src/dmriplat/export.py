@@ -110,8 +110,9 @@ def _resolve(path, out: Path, sub: str) -> Path | None:
 
 
 # ----------------------------------------------------------------------------- what a scan has
-def scan_maps(out_dir) -> dict:
-    """{map name: path} of the scalar diffusion maps of one scan, plus "mask"."""
+def scan_maps(out_dir, addons: bool = True) -> dict:
+    """{map name: path} of the scalar diffusion maps of one scan, plus "mask"; with the maps of add-ons
+    (as addon_module_file) unless ``addons`` is False."""
     out = Path(out_dir)
     st = _json(out / "pipeline.json").get("steps", {})
     t = st.get("tensor", {}) if isinstance(st.get("tensor"), dict) else {}
@@ -129,7 +130,18 @@ def scan_maps(out_dir) -> dict:
             f = mj.parent / f"{stem}_{k}.nii.gz"
             if f.exists() and k not in maps:
                 maps[k] = f
+    if addons:
+        from .addons import results
+        for r in results(out):
+            for o in r["outputs"]:
+                if o["type"] == "map":
+                    maps.setdefault(addon_key(r, o), Path(o["path"]))
     return maps
+
+
+def addon_key(r: dict, o: dict) -> str:
+    """A short name for one output of an add-on, safe in file names and columns."""
+    return re.sub(r"[^A-Za-z0-9]+", "-", f"{r['addon']}-{re.sub(r'[.].*', '', Path(o['file']).name)}").strip("-")
 
 
 def t1_route(out_dir):
@@ -643,6 +655,23 @@ def export_tables(rows, meta_cols, dest, log=print) -> dict:
                                                ["scan", "participant", "session", "atlas", "region_name"] + mcols,
                                                (x[:-1] + [json.loads(x[-1]).get(k) for k in mcols] for x in nod))
     written["connectome matrices (connectomes/)"] = nmat
+    # 5. tables of add-ons: one file per table, all scans below each other
+    from .addons import results as addon_results
+    tabs: dict = {}
+    for r in rows:
+        for a in addon_results(r["out"]):
+            for o in a["outputs"]:
+                if o["type"] == "table":
+                    try:
+                        with open(o["path"], encoding="utf-8-sig", newline="") as f:
+                            t = list(csv.DictReader(f, delimiter="\t" if o["path"].endswith(".tsv") else ","))
+                    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+                        log(f"[WARNING] {r['scan']}: the table {o['file']} of {a['title']} cannot be read ({exc})")
+                        continue
+                    tabs.setdefault(f"addon_{addon_key(a, o)}.csv", []).extend((ids(r), {str(k): v for k, v in x.items() if k is not None}) for x in t)
+    for name, t in tabs.items():
+        cs = list(dict.fromkeys(k for _, x in t for k in x))
+        written[name] = _write_csv(tab / name, ["scan", "participant", "session"] + cs, (i + [x.get(k) for k in cs] for i, x in t))
     return written
 
 

@@ -822,7 +822,7 @@ async function updateGuide() {
 }
 document.addEventListener('change', e => { if (e.target.id === 'explainOpts') { EXPLAIN = e.target.checked; $('#optCards').classList.toggle('explain', EXPLAIN); } });
 let WF = {name: 'my-workflow', steps: []};
-const ROLES = ['input', 'preprocessing', 'model', 'tractography', 'bundles', 'connectome', 'report'];
+const ROLES = ['input', 'preprocessing', 'model', 'tractography', 'bundles', 'connectome', 'add-on', 'report'];
 async function loadWorkflowMeta() {
   if (!MODULES) MODULES = await api('/api/workflow/modules');
   PRESETS = await api('/api/workflow/presets');
@@ -1617,7 +1617,38 @@ async function renderModels() {
     ${row('kernels', 'Fast compiled kernels (Rust) — tractography and AutoTrack 5–10× faster; needs the Rust compiler (rustup.rs) once', `<button class="b" onclick="installModel('kernels')">Compile and install</button>`)}
     ${row('niivue_local', 'NiiVue viewer (BSD-2) cached for offline use', '')}
   </table><pre class="log" id="instLog" style="display:none"></pre></div>
+  <div class="card" id="addons"></div>
   <div class="card"><h3>System</h3><p>${s.cpus} CPU cores · workspace <code>${esc(s.workspace)}</code></p></div>`;
+  renderAddons();
+}
+// Add-ons: other people's programs as steps. Nothing runs before the person allowed exactly what is shown.
+async function renderAddons(msg = '') {
+  const el = $('#addons'); if (!el) return; let r; try { r = await api('/api/addons'); } catch (e) { el.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  const ST = {ready: ['ok', 'ready'], ask: ['warn', 'waiting for your permission'], changed: ['warn', 'its files changed: look again'], install: ['warn', 'its packages are not installed'], broken: ['bad', 'cannot be used']};
+  const S = WS.subjects[SEL], can = S && S.processed;
+  const one = a => { const [c, t] = ST[a.state] || ['', a.state];
+    if (a.state === 'broken') return `<div style="border-top:1px solid var(--line);padding:10px 0"><b>${esc(a.title)}</b> <span class="bad">${t}</span><p class="muted">${esc(a.problem)}</p></div>`;
+    return `<div style="border-top:1px solid var(--line);padding:10px 0"><b>${esc(a.title)}</b> ${esc(a.version)} <span class="${c}">${t}</span>
+      <p style="margin:4px 0">${esc(a.description)}</p>
+      <table><tr><td>from</td><td style="overflow-wrap:anywhere">${esc(a.source || a.folder)}</td></tr><tr><td>licence</td><td>${a.licence ? esc(a.licence) : '<span class="warn">not given: ask the authors before you use or publish results</span>'}</td></tr>
+      ${a.homepage ? `<tr><td>page</td><td><a href="${esc(a.homepage)}" target="_blank" rel="noopener" style="color:var(--accent,#4a9eff)">${esc(a.homepage)}</a></td></tr>` : ''}
+      ${a.pip.length ? `<tr><td>installs</td><td>${esc(a.pip.join(', '))} <span class="muted">(for this add-on alone)</span></td></tr>` : ''}
+      ${a.modules.map(m => `<tr><td>runs</td><td><code style="overflow-wrap:anywhere">${esc(m.command.join(' '))}</code><br><span class="muted">needs ${esc(m.needs.join(', ') || 'nothing')} · makes ${esc(m.outputs.map(o => o.name).join(', '))}</span>
+        ${a.state === 'ready' ? `<br><button class="b" data-run="addon.${esc(a.name)}.${esc(m.name)}" ${can ? '' : 'disabled title="choose a processed scan first"'}>Run on ${can ? esc(SEL) : 'a scan'}</button>` : ''}</td></tr>`).join('')}</table>
+      ${(a.missing_programs || []).length ? `<p class="warn">Not found on this computer: ${esc(a.missing_programs.join(', '))}. Install it first.</p>` : ''}
+      <div class="row" style="margin-top:6px">${a.state === 'ready' ? `<button class="b" data-no="${esc(a.name)}">Take permission back</button>`
+        : `<button class="b primary" data-yes="${esc(a.name)}" data-seen="${esc(a.fingerprint)}">${a.pip.length ? 'Allow and install' : 'Allow this add-on'}</button>`}</div></div>`; };
+  el.innerHTML = `<h3>Add-ons</h3><p class="muted">Use another program, for example from GitHub, as a step of dmriplat. It needs a small description file, <code>addon.toml</code> (manual, section Add-ons).
+      An add-on is somebody else’s program and can do everything that you can do on this computer. Allow only add-ons that you trust.</p>
+    <div class="row"><input type="text" id="adSrc" style="flex:1;min-width:260px" placeholder="folder, or https://github.com/owner/repository"><label><input type="checkbox" id="adRep"> replace</label><button class="b" id="adAdd">Add</button></div>
+    <p id="adMsg">${msg}</p>${r.addons.map(one).join('') || '<p class="muted">No add-ons yet.</p>'}
+    <p class="muted" style="font-size:12px">Allowed add-ons are also in Run pipeline → Workflow. Their maps and streamlines appear in the Viewer, and their tables in the export. Folder: <code>${esc(r.folder)}</code></p>`;
+  const go = async (path, body, wait, done) => { $('#adMsg').textContent = wait; $$('#addons button').forEach(b => b.disabled = true);
+    try { const x = await post('/api/' + path, body); MODULES = null; await renderAddons(`<span class="ok">${esc(done(x))}</span>`); } catch (e) { const keep = $('#adSrc').value; await renderAddons(`<span class="bad">${esc(e.message)}</span>`); $('#adSrc').value = keep; } };
+  $('#adAdd').onclick = () => go('addons/add', {source: $('#adSrc').value, replace: $('#adRep').checked}, 'Getting the add-on…', a => `${a.title} was added. Look at what it runs before you allow it.`);
+  $$('[data-yes]').forEach(b => b.onclick = () => go('addons/allow', {name: b.dataset.yes, seen: b.dataset.seen}, 'Please wait. Installing packages can take some minutes…', a => `${a.title} may run now.`));
+  $$('[data-no]').forEach(b => b.onclick = () => go('addons/forbid', {name: b.dataset.no}, '', a => `${a.title} may not run any more.`));
+  $$('[data-run]').forEach(b => b.onclick = () => go('jobs', {subjects: [SEL], options: {workflow: {name: b.dataset.run, steps: [{module: b.dataset.run, params: {}}]}, skip_preproc: true, device: 'auto'}}, '', () => 'Queued: see the Jobs tab.'));
 }
 async function installModel(name, srcId) {
   const l = $('#instLog'); l.style.display = ''; l.textContent = 'installing ' + name + '… (this can take a few minutes; keep this page open)';

@@ -2,6 +2,15 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.42.0
+
+Add-ons: use other programs as steps of dmriplat.
+
+- **Add-ons** (Models tab, or `dmri-addons`): connect a tool from GitHub, a Python package or a program on your computer with one small file, `addon.toml`. Its maps and streamlines appear in the Viewer, its maps and tables in the export, and its name, version and reference in the Methods text.
+- **You decide what runs.** dmriplat shows the source, the licence, the packages and the exact command, and asks before anything is installed or run. If the add-on changes, it asks again. Python packages are installed for each add-on alone.
+- `dmri-addons new` makes a small working example.
+- First add-on: DIPY's **anisotropic power map**, an image that looks like a T1, made from the diffusion scan alone (`examples/addons/dipy-powermap`).
+
 ## 0.41.0
 
 See how the regions of a connectome group together.

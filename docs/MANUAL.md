@@ -1693,6 +1693,83 @@ There is no such reference for the names of the superficial tracts: they were on
 * The model was trained on healthy young adults; tumours and large lesions were not tested here.
 * 3D Slicer licence: research use, not clinical use.
 
+## Add-ons: use other programs as steps (`dmri-addons`)
+
+An add-on connects another program to dmriplat: a tool from GitHub, a Python package, or a program that is already on
+your computer. You write one small file, `addon.toml`; you do not change dmriplat, and the program is not changed either.
+
+What you get: the program is a step in *Run pipeline → Workflow* and a button in *Models → Add-ons*; its maps, labels
+and streamlines are in the Viewer; its maps and tables are in the export; and its name, version and reference are in the Methods text.
+
+**Use one**
+
+1. *Models → Add-ons*: type a folder, or an address such as
+   `https://github.com/mohammadhadiaarabi/dmriplat/tree/main/examples/addons/dipy-powermap`, and click **Add**. Nothing is run by this.
+2. Read what is shown: where it comes from, its licence, what it installs and the exact command.
+3. Click **Allow**. If it needs Python packages, they are installed for this add-on alone, so they cannot disturb dmriplat.
+4. Choose a processed scan and click **Run on …**.
+
+**Safety.** An add-on is somebody else's program and can do everything that you can do on this computer. Allow only
+add-ons that you trust. If a file of the add-on changes, dmriplat asks again. Commands are lists of words and never go
+through a shell. dmriplat does not check whether a program is correct: compare its results with known data first.
+
+**Make one**
+
+```
+dmri-addons new my-tool          # a small working example to change
+dmri-addons check my-tool        # is the description correct?
+dmri-addons add my-tool          # or a GitHub address
+dmri-addons allow my-tool        # shows what it runs and asks
+dmri-workflow run my.toml dwi.nii.gz -o out      # module = "addon.my-tool.smooth"
+```
+
+The whole description of DIPY's anisotropic power map (`examples/addons/dipy-powermap`):
+
+```toml
+[addon]
+name = "dipy-powermap"
+title = "DIPY anisotropic power map"
+version = "1.12.1"
+licence = "BSD-3-Clause"
+homepage = "https://github.com/dipy/dipy"
+citation = "…"
+
+[environment]
+pip = ["dipy==1.12.1"]
+
+[[module]]
+name = "powermap"
+title = "Anisotropic power map"
+needs = ["dwi", "bval", "bvec", "mask"]
+command = ["dipy_fit_powermap", "{dwi}", "{bval}", "{bvec}", "{mask}", "--sh_order_max", "{order}",
+           "--out_dir", "{out}", "--out_powermap", "powermap.nii.gz", "--force"]
+
+[module.params.order]
+default = 8
+choices = [4, 6, 8]
+help = "detail of the model"
+
+[[module.output]]
+type = "map"
+name = "Anisotropic power"
+file = "powermap.nii.gz"
+```
+
+| `needs` / `optional` | What the command gets |
+|---|---|
+| `dwi`, `bval`, `bvec` | the preprocessed series and its gradients |
+| `mask`, `fa`, `md` | brain mask and tensor maps |
+| `t1` | the T1 as given; `t1_to_dwi`: the 4×4 matrix to diffusion space |
+| `streamlines` | whole-brain streamlines (`.tck`) that dmriplat made earlier |
+| `map.NAME` | any other map, for example `map.DKI_MK` or `map.NODDI_NDI` |
+
+Always there: `{out}` (the output folder), `{addon}` (the add-on's folder), `{python}`, `{threads}` and `{scan}`.
+Output types: `map` and `labels` (3D NIfTI), `streamlines` (`.tck`), `table` (`.tsv` or `.csv` with a header line) and `file`.
+Results are in `ADDONS/<add-on>/<module>/`, with the program's messages (`log.txt`) and a record of the run (`result.json`).
+A tool without a licence may not be used freely: ask its authors. Docker containers and programs with their own
+window are not supported yet; a command can start them if they are installed. With the Windows installer, add-ons that
+need Python packages also need Python from python.org.
+
 ## Select tracts by hand: TrackAttacks (`dmri-trackattacks`)
 
 [TrackAttacks](https://doi.org/10.5281/zenodo.24012778) (Thiebaut de Schotten, Pacella and colleagues, BCBLab, 2026) is a
