@@ -102,9 +102,9 @@ def m_gibbs(ctx, mode):
 
 @module("intensity.slices", "preprocessing", "odd/even slice intensity (interleaved acquisitions)", requires=("dwi",),
         provides=("dwi",), stage="pre",
-        params={"mode": Param("auto", "auto: correct when odd and even slices differ by more than 1%", ("auto", "on", "off"))})
+        params={"mode": Param("auto", "auto: correct when odd and even slices differ by more than 1% all along the head", ("auto", "on", "off"))})
 def m_slices(ctx, mode):
-    """Per-volume odd/even slice offsets removed before motion correction (see preproc/slices.py)."""
+    """Odd/even slice offsets of each shell removed before motion correction (see preproc/slices.py)."""
     from ..preproc import slices as sl
     if mode == "off":
         return {}

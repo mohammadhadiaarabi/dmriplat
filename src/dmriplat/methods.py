@@ -153,7 +153,7 @@ def methods_sections(out_dir, summary: dict | None = None) -> list[tuple[str, li
         pre.append("Gibbs ringing was removed by local sub-voxel shifts [@gibbs].")
     sl = st.get("slice_intensity", {})
     if sl.get("applied"):
-        pre.append(f"An odd/even slice intensity difference typical of interleaved acquisition (median "
+        pre.append(f"An odd/even slice intensity difference typical of interleaved acquisition (up to "
                    f"{_n(sl.get('median_abs_percent'), 1)}%) was measured on each shell and corrected.")
     sdc = st.get("sdc", {})
     if sdc.get("skipped"):

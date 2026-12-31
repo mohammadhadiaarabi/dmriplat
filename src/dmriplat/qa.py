@@ -186,11 +186,16 @@ def build_report(out_dir, summary: dict, imported, fit, formats=("html",)) -> Pa
     sl = steps.get("slice_intensity")
     if sl:
         shells = ", ".join(f"b={k}: {v:+.1f}%" for k, v in sl.get("odd_minus_even_percent_by_shell", {}).items())
-        if sl.get("applied"):
+        if sl.get("applied") and "same_sign_share_by_shell" not in sl:
+            lost = (eddy_rep.get("outliers") or {}).get("slices_replaced", 0)
+            add(not lost, "Odd/even slice intensity",
+                f"corrected by a version before 0.43 ({shells})" + (
+                    f"; with {lost} lost slices this can change healthy slices: process this scan again" if lost else ""))
+        elif sl.get("applied"):
             add(sl.get("median_abs_percent_after", 0) < 1.0, "Odd/even slice intensity",
                 f"odd vs even slices {shells}; corrected (now {sl.get('median_abs_percent_after')}%)")
         else:
-            add(True, "Odd/even slice intensity", f"{sl.get('median_abs_percent')}%, below the 1% threshold ({shells})")
+            add(True, "Odd/even slice intensity", f"no constant difference between odd and even slices ({shells}); not corrected")
     mo = eddy_rep.get("motion", {})
     if has_eddy:
         add(mo.get("max_translation_mm", 0) < 3 and mo.get("max_rotation_deg", 0) < 3, "Head motion",

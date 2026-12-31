@@ -2,6 +2,15 @@
 
 Versions before 0.22 were distributed as macOS installers; the repository history starts at 0.22.0.
 
+## 0.43.0
+
+Important correction: the odd/even slice step could damage scans of people who moved.
+
+- **What was wrong (0.16 to 0.42).** The step that removes stripes between odd and even slices was fitted to each image alone. When the head moved and every second slice lost its signal, this looked like stripes, and healthy slices were changed too: up to a factor of two in one image of ds001226 CON01. It was also applied to scans without any stripes.
+- **What is new.** The stripe pattern comes from the scanner and is the same in all images of one b-value, so it is now measured from the median of all of them. It is removed only if it is larger than 1% and has the same sign in at least 80% of the slices.
+- **Tested.** Four AOMIC-PIOP2 scans with real stripes: removed as well as before. Three ds001226 scans without stripes: nothing is changed now. On CON01, 67 slices are replaced (91 before), and the median FA in the brain is 0.177 (0.182 before).
+- **Which results to process again.** Look for "Odd/even slice intensity" in the QA report. If it says "corrected" and the QA report also lists replaced slices, process that scan again. If it says "not corrected", nothing changes. When a report is made again from such old results, it now shows a warning.
+
 ## 0.42.0
 
 Add-ons: use other programs as steps of dmriplat.

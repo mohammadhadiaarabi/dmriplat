@@ -200,14 +200,26 @@ sub-0001 (Philips) shows it in the raw scanner data:
 * 16% at the bottom of the head, about 5% at the top;
 * as a result, MD 3.5% higher and FA 1.4% lower in odd slices.
 
-For each volume, the log mean signal of each slice is fitted as a smooth anatomical trend
+For each shell, the log mean signal of each slice (the median over the volumes) is fitted as a smooth anatomical trend
 along z plus an odd/even offset that may itself vary smoothly along z. The fit uses the whole
 head signal, so the inferior slices count. Half the offset is then removed from each parity,
 leaving the overall level unchanged. This runs after Gibbs removal and before distortion and
 eddy correction, while slices are still in their acquired geometry.
 
-In `auto` mode it is applied when odd and even slices differ by more than 1%; `pipeline.json`
-records the offsets per shell and by thirds of the head. On PIOP2 sub-0001:
+In `auto` mode a shell is corrected when odd and even slices differ by more than 1% and the
+difference has the same sign in at least 80% of the slices; `pipeline.json` records both per shell.
+Until 0.42 the fit was made for each volume alone. In a volume with signal dropout in every second
+slice (sudden motion) it took the dropout for stripes and scaled intact slices by up to a factor of
+two, and it was also applied to scans without stripes. Process a scan again if an older version
+corrected it and its report also lists replaced slices. Odd minus even slices, each compared with
+its neighbours (range over shells and thirds of the head), measured after Gibbs removal:
+
+| Scan | Before | 0.42 | 0.43 |
+|---|---|---|---|
+| AOMIC-PIOP2, four people (real stripes) | −17.0 to −3.4% | −0.8 to +0.7% | −0.8 to +0.7% |
+| ds001226 CON01 (no stripes, 17 volumes with dropout) | −1.1 to +0.4% | −2.7 to +2.7% | not changed |
+
+Earlier measurements on PIOP2 sub-0001 (per-volume fit; the 0.43 fit removes the same offset there):
 * every head slab within ±1% afterwards (up to −16% before);
 * MD slice ripple 2.77% → 1.03% (odd–even +3.51% → −0.44%), FA odd–even −1.43% → +0.49%;
 * white-matter medians unchanged (FA 0.508, MD 0.768 × 10⁻³ mm²/s).

@@ -99,6 +99,9 @@ command on Linux (2 cores) and on that Windows laptop:
 | Largest displacement | 6.8 mm | 6.9 mm |
 | Outlier slices replaced | 91 | 88 |
 
+Since 0.43, 67 slices are replaced in this scan: the earlier odd/even slice step had changed some
+intact slices, which were then replaced too (see the changelog).
+
 The small differences come from floating-point arithmetic on different processors and thread
 counts in iterative steps (registration, outlier detection); they are far below the effects these
 steps correct.

@@ -10,8 +10,12 @@ You do not need to know diffusion MRI or programming.
 
 Every number and picture below comes from really doing these steps. The images were cleaned and the
 tracts found with dmriplat 0.33; the brain network, the brain regions and the export were done again
-with 0.35, which aligns the brain to the standard (MNI) space much better. Section 8.2 is new in 0.39 and section 8.3 in 0.40; the groups of regions in section 7.3 are new in 0.41, and section 8.4 in 0.42. Yours should be very close,
+with 0.35, which aligns the brain to the standard (MNI) space much better. Section 8.2 is new in 0.39 and section 8.3 in 0.40; the groups of regions in section 7.3 are new in 0.41, and section 8.4 in 0.42. The number of replaced slices is from 0.43. Yours should be very close,
 but small differences between computers are normal.
+
+> **You already used dmriplat 0.42 or older?** If the QA report says that odd and even slices were
+> "corrected" and also lists replaced slices, process that scan again from the raw data. The older
+> correction could change healthy slices when the person moved.
 
 > **You already used dmriplat 0.34 or older?** Process your scans again before you compare networks,
 > atlas regions, the cerebellum or maps in MNI space: do not mix old and new results. Use *Already
@@ -284,7 +288,7 @@ These are the numbers of this scan, and how to read them:
 |---|---|---|---|
 | Distortion: b0 agreement | QA report → Checks | 0.10 → 0.98 | How well the two scans with opposite phase encoding match, before and after correction (1 = perfect). The correction worked. |
 | SNR (b0) | QA report → Checks | 36.6 | Signal compared with noise. dmriplat flags values below 15. |
-| Slice dropouts replaced | QA report → Checks | 1.6 % | Slices that lost signal when the head moved, and were estimated again. Flagged from 2 %. |
+| Slice dropouts replaced | QA report → Checks | 1.2 % | Slices that lost signal when the head moved, and were estimated again. Flagged from 2 %. |
 | Median FA in white matter | Export → `WM_DTI_FA` | 0.52 | From 0 (water moves equally in all directions) to 1 (one direction only). White matter is about 0.4–0.8. |
 | Mean FA of the left arcuate fascicle | Bundles → Tract profiles | 0.44 | The average along one tract. |
 
@@ -503,7 +507,7 @@ because of its head motion. Here is how to decide:
 
 1. Click the scan's name: its QA report opens. Go to **Data quality**.
 2. Look at the motion plot. The largest shift is around volume 46, and the head stayed within 2 mm.
-   91 slices (1.6 %) lost signal and were replaced.
+   67 slices (1.2 %) lost signal and were replaced. (Versions before 0.43 say 91.)
 3. Go to **Image viewer** and look at the FA map: are the tracts sharp, without stripes or shadows?
 
 ![Head motion of CON01 during the scan](images/tutorial/13_motion.png)
